@@ -9,6 +9,83 @@
   let resetArmed = false;
   let resetTimer = null;
 
+  function safeSetLs(key, val) {
+    try {
+      localStorage.setItem(key, val);
+      return true;
+    } catch (ignore) {
+      return false;
+    }
+  }
+
+  function readIdbKey(dbName, storeName, key) {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      try {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
+        };
+        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            if (!db.objectStoreNames.contains(storeName)) {
+              db.close();
+              resolve(null);
+              return;
+            }
+            const tx = db.transaction(storeName, 'readonly');
+            const getReq = tx.objectStore(storeName).get(key);
+            getReq.onsuccess = () => {
+              const val = getReq.result ?? null;
+              try { db.close(); } catch (ignore) {}
+              resolve(val);
+            };
+            getReq.onerror = () => {
+              try { db.close(); } catch (ignore) {}
+              resolve(null);
+            };
+          } catch (ignore) {
+            try { db.close(); } catch (e2) {}
+            resolve(null);
+          }
+        };
+      } catch (ignore) {
+        resolve(null);
+      }
+    });
+  }
+
+  function writeIdbKey(dbName, storeName, key, value) {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') { resolve(false); return; }
+      try {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
+        };
+        req.onerror = () => resolve(false);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            const tx = db.transaction(storeName, 'readwrite');
+            tx.objectStore(storeName).put(value, key);
+            tx.oncomplete = () => { try { db.close(); } catch (ignore) {} resolve(true); };
+            tx.onerror = () => { try { db.close(); } catch (ignore) {} resolve(false); };
+          } catch (ignore) {
+            try { db.close(); } catch (e2) {}
+            resolve(false);
+          }
+        };
+      } catch (ignore) {
+        resolve(false);
+      }
+    });
+  }
+
   function loadHubConfig() {
     try {
       const raw = localStorage.getItem(HUB_CFG_KEY);
@@ -28,22 +105,22 @@
    * テスト共通設定を、内包する3アプリ（レシート・家計簿・レシピ）のテスト用localStorageへ一括同期
    */
   function syncConfigToAllTestApps(cfg) {
-    localStorage.setItem(HUB_CFG_KEY, JSON.stringify(cfg));
+    safeSetLs(HUB_CFG_KEY, JSON.stringify(cfg));
 
     // 1. レシートテスト版
-    localStorage.setItem('TEST_receipt_hub_v1_config', JSON.stringify({
+    safeSetLs('TEST_receipt_hub_v1_config', JSON.stringify({
       owner: cfg.owner,
       apiUrl: cfg.gasUrl,
       passcode: cfg.passcode
     }));
 
     // 2. レシピ帳テスト版
-    localStorage.setItem('TEST_oishikattaFridge.settings.v1', JSON.stringify({
+    safeSetLs('TEST_oishikattaFridge.settings.v1', JSON.stringify({
       apiUrl: cfg.gasUrl,
       passcode: cfg.passcode
     }));
 
-    // 3. 家計簿テスト版
+    // 3. 家計簿テスト版（設定はpermanentのみ保存して容量節約）
     let kSettings = {};
     try {
       const raw = localStorage.getItem('TEST_kakeiflow_secure_settings_permanent');
@@ -53,8 +130,8 @@
     kSettings.receiptHubPasscode = cfg.passcode;
     kSettings.receiptHubOwner = cfg.owner;
     const enc = btoa(encodeURIComponent(JSON.stringify(kSettings)));
-    localStorage.setItem('TEST_kakeiflow_secure_settings_permanent', enc);
-    localStorage.setItem('TEST_kakeiflow_secure_settings_v6', enc);
+    safeSetLs('TEST_kakeiflow_secure_settings_permanent', enc);
+    try { localStorage.removeItem('TEST_kakeiflow_secure_settings_v6'); } catch (ignore) {}
   }
 
   let toastTimer = null;
@@ -64,7 +141,7 @@
     el.textContent = msg;
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
   }
 
   function updateHeaderLabel(cfg) {
@@ -86,51 +163,6 @@
     });
   }
 
-  function cloneIndexedDbStore(srcDbName, dstDbName, storeName) {
-    return new Promise((resolve) => {
-      if (typeof indexedDB === 'undefined') { resolve(false); return; }
-      const reqSrc = indexedDB.open(srcDbName, 1);
-      reqSrc.onerror = () => resolve(false);
-      reqSrc.onsuccess = () => {
-        const srcDb = reqSrc.result;
-        if (!srcDb.objectStoreNames.contains(storeName)) {
-          srcDb.close();
-          resolve(false);
-          return;
-        }
-        const tx = srcDb.transaction(storeName, 'readonly');
-        const st = tx.objectStore(storeName);
-        const entries = [];
-        const curReq = st.openCursor();
-        curReq.onerror = () => { srcDb.close(); resolve(false); };
-        curReq.onsuccess = (ev) => {
-          const cursor = ev.target.result;
-          if (cursor) {
-            entries.push({ key: cursor.key, value: cursor.value });
-            cursor.continue();
-          } else {
-            srcDb.close();
-            if (entries.length === 0) { resolve(false); return; }
-            const reqDst = indexedDB.open(dstDbName, 1);
-            reqDst.onupgradeneeded = () => {
-              const d = reqDst.result;
-              if (!d.objectStoreNames.contains(storeName)) d.createObjectStore(storeName);
-            };
-            reqDst.onerror = () => resolve(false);
-            reqDst.onsuccess = () => {
-              const dstDb = reqDst.result;
-              const wtx = dstDb.transaction(storeName, 'readwrite');
-              const wst = wtx.objectStore(storeName);
-              entries.forEach((e) => { wst.put(e.value, e.key); });
-              wtx.oncomplete = () => { dstDb.close(); resolve(true); };
-              wtx.onerror = () => { dstDb.close(); resolve(false); };
-            };
-          }
-        };
-      };
-    });
-  }
-
   function reloadLoadedFrames() {
     document.querySelectorAll('.app-frame').forEach((fr) => {
       if (fr.getAttribute('src')) {
@@ -138,6 +170,21 @@
           fr.setAttribute('src', fr.getAttribute('src'));
         }
       }
+    });
+  }
+
+  function clearBulkyTestLocalStorage() {
+    [
+      'TEST_kakeiflow_store_data_permanent',
+      'TEST_kakeiflow_store_data_v6',
+      'TEST_kakeiflow_auto_backups_v1',
+      'TEST_oishikattaFridge.cache.v1',
+      'TEST_futarical_store_v1',
+      'TEST_paircal_welcome_photo_dedicated_v1',
+      'TEST_paircal_auto_backups_v1',
+      'TEST_paircal_auto_backups_fallback_v1'
+    ].forEach((k) => {
+      try { localStorage.removeItem(k); } catch (ignore) {}
     });
   }
 
@@ -219,51 +266,10 @@
         try {
           const copiedParts = [];
 
-          const safeSetLs = (key, val) => {
-            try {
-              localStorage.setItem(key, val);
-              return true;
-            } catch (ignore) {
-              return false;
-            }
-          };
+          // 0. まず過去の大きなテスト用localStorageを掃除して空き容量を確保（本番キーは一切触らない）
+          clearBulkyTestLocalStorage();
 
-          // 1. 家計簿（KakeiFlow）本番 localStorage → TEST_ へ複製（本番は読み取りのみ）
-          let kCopied = false;
-          ['permanent', 'v6'].forEach((suffix) => {
-            const v = localStorage.getItem('kakeiflow_store_data_' + suffix);
-            if (v && safeSetLs('TEST_kakeiflow_store_data_' + suffix, v)) {
-              kCopied = true;
-            }
-          });
-          if (kCopied) copiedParts.push('家計簿');
-
-          // 2. ペアカレ本番 localStorage ＋ IndexedDB(FutariCalDB) → TEST_ へ複製（大容量写真は除外して5MB上限エラー防止）
-          let pCopied = false;
-          [
-            'futarical_store_v1',
-            'futarical_active_partner_v1',
-            'futarical_shared_keyword_v1',
-            'futarical_custom_keyword_def_v1'
-          ].forEach((k) => {
-            const v = localStorage.getItem(k);
-            if (v && safeSetLs('TEST_' + k, v)) {
-              pCopied = true;
-            }
-          });
-          try {
-            const idbCopied = await cloneIndexedDbStore('FutariCalDB', 'TEST_FutariCalDB', 'keyval');
-            if (idbCopied) pCopied = true;
-          } catch (ignore) {}
-          if (pCopied) copiedParts.push('ペアカレ');
-
-          // 3. レシピ帳ローカルキャッシュ複製
-          const rCache = localStorage.getItem('oishikattaFridge.cache.v1');
-          if (rCache) {
-            safeSetLs('TEST_oishikattaFridge.cache.v1', rCache);
-          }
-
-          // 4. 本番スプレッドシート（食材マスタ・冷蔵庫在庫・レシピ拡張）→ テスト用スプレッドシートへ複製
+          // 1. 本番スプレッドシート（食材マスタ・冷蔵庫在庫・レシピ拡張）→ テストDBへ複製（写真はドライブ直読なので不要）
           const cur = loadHubConfig();
           try {
             const res = await fetch(cur.gasUrl, {
@@ -279,6 +285,64 @@
               copiedParts.push('冷蔵庫在庫＆マスタ');
             }
           } catch (ignore) {}
+
+          // 2. 家計簿（KakeiFlow）→ 大容量の IndexedDB (TEST_KakeiFlowBackupDB) へ直接コピー（5MB制限エラーゼロ！）
+          let kStoreObj = null;
+          for (const key of ['kakeiflow_store_data_permanent', 'kakeiflow_store_data_v6']) {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+              try {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.accounts)) {
+                  kStoreObj = parsed;
+                  break;
+                }
+              } catch (ignore) {}
+            }
+          }
+          if (!kStoreObj) {
+            const idbProdK = await readIdbKey('KakeiFlowBackupDB', 'kv', 'latest_store');
+            if (idbProdK && Array.isArray(idbProdK.accounts)) {
+              kStoreObj = idbProdK;
+            }
+          }
+          if (kStoreObj) {
+            const okIdb = await writeIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store', kStoreObj);
+            const okLs = safeSetLs('TEST_kakeiflow_store_data_permanent', JSON.stringify(kStoreObj));
+            if (okIdb || okLs) copiedParts.push('家計簿（口座・履歴）');
+          }
+
+          // 3. ペアカレ → IndexedDB (TEST_FutariCalDB / TEST_futarical_store_v1) へ直接コピー（写真は除外して軽量化）
+          let pStoreObj = await readIdbKey('FutariCalDB', 'keyval', 'futarical_store_v1');
+          if (!pStoreObj || !pStoreObj.version) {
+            const rawP = localStorage.getItem('futarical_store_v1');
+            if (rawP) {
+              try {
+                const parsedP = JSON.parse(rawP);
+                if (parsedP && parsedP.version) pStoreObj = parsedP;
+              } catch (ignore) {}
+            }
+          }
+          let pCopied = false;
+          if (pStoreObj && typeof pStoreObj === 'object') {
+            const lightP = Object.assign({}, pStoreObj);
+            if (lightP.metadata && lightP.metadata.welcomeImageConfig) {
+              lightP.metadata = Object.assign({}, lightP.metadata, {
+                welcomeImageConfig: Object.assign({}, lightP.metadata.welcomeImageConfig, { dataUrl: '', photos: [] })
+              });
+            }
+            const okPIdb = await writeIdbKey('TEST_FutariCalDB', 'keyval', 'TEST_futarical_store_v1', lightP);
+            if (okPIdb) pCopied = true;
+          }
+          [
+            'futarical_active_partner_v1',
+            'futarical_shared_keyword_v1',
+            'futarical_custom_keyword_def_v1'
+          ].forEach((k) => {
+            const v = localStorage.getItem(k);
+            if (v && safeSetLs('TEST_' + k, v)) pCopied = true;
+          });
+          if (pCopied) copiedParts.push('ペアカレ');
 
           syncConfigToAllTestApps(cur);
           modal.hidden = true;

@@ -9,7 +9,7 @@
  * 役割: 定数定義・スクリプトプロパティ管理・初期セットアップ
  */
 
-const APP_VERSION = 'v7.1.2';
+const APP_VERSION = 'v7.1.3';
 const DAILY_AI_LIMIT = 15;
 
 // 既存「レシピ集」フォルダ（読み取り専用で参照）
@@ -4616,6 +4616,7 @@ function handlePostAction_(body) {
       result: res
     };
   }
+
 
   // 13. 【テスト環境専用】本番スプレッドシート（読取専用）から食材マスタ・冷蔵庫在庫・レシピ拡張をテストDBへ複製
   if (action === 'cloneProdSheetsToTest') {

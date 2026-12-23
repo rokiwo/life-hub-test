@@ -10,14 +10,14 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <title>🧪 テスト統合アプリ（4機能オールインワン）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.1.2" />
+  <link rel="stylesheet" href="./styles.css?v=7.1.3" />
 </head>
 <body>
   <header class="hub-bar">
     <div class="hub-bar-left">
       <span class="test-pill">🧪 TEST</span>
       <span id="hubUserLabel" class="hub-user">未設定</span>
-      <span class="hub-ver">v7.1.2</span>
+      <span class="hub-ver">v7.1.3</span>
     </div>
     <div class="hub-bar-right">
       <button id="hubReloadTabBtn" class="hub-btn" type="button" title="現在のタブを再読込">🔄</button>
@@ -26,10 +26,10 @@
   </header>
 
   <main class="hub-stage">
-    <iframe id="frame-receipt" class="app-frame active" src="./apps/receipt/index.html" title="レシートまとめ登録（テスト）"></iframe>
-    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html" title="家計簿 KakeiFlow（テスト）"></iframe>
-    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html" title="おいしかったレシピ帳（テスト）"></iframe>
-    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html" title="ペアカレ（テスト）"></iframe>
+    <iframe id="frame-receipt" class="app-frame active" src="./apps/receipt/index.html?v=7.1.3" title="レシートまとめ登録（テスト）"></iframe>
+    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.1.3" title="家計簿 KakeiFlow（テスト）"></iframe>
+    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.1.3" title="おいしかったレシピ帳（テスト）"></iframe>
+    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.1.3" title="ペアカレ（テスト）"></iframe>
   </main>
 
   <nav class="hub-nav" aria-label="アプリ切替">
@@ -85,6 +85,6 @@
   </div>
 
   <div id="hubToast" class="hub-toast" hidden></div>
-  <script src="./app.js?v=7.1.2"></script>
+  <script src="./app.js?v=7.1.3"></script>
 </body>
 </html>

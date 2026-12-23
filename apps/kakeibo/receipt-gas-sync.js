@@ -58,12 +58,14 @@
     const cur = getKakeiSettings();
     const next = Object.assign({}, cur, patch);
     const encoded = btoa(encodeURIComponent(JSON.stringify(next)));
-    localStorage.setItem('TEST_kakeiflow_secure_settings_permanent', encoded);
-    localStorage.setItem('TEST_kakeiflow_secure_settings_v6', encoded);
+    try { localStorage.setItem('TEST_kakeiflow_secure_settings_permanent', encoded); } catch (e) {}
     return next;
   }
 
   function getKakeiStore() {
+    if (window.__TEST_KAKEI_STORE__ && Array.isArray(window.__TEST_KAKEI_STORE__.accounts)) {
+      return window.__TEST_KAKEI_STORE__;
+    }
     for (const k of STORE_KEYS) {
       const raw = localStorage.getItem(k);
       if (raw) {
@@ -74,9 +76,14 @@
   }
 
   function saveKakeiStore(store) {
-    const raw = JSON.stringify(store);
-    localStorage.setItem('TEST_kakeiflow_store_data_permanent', raw);
-    localStorage.setItem('TEST_kakeiflow_store_data_v6', raw);
+    window.__TEST_KAKEI_STORE__ = store;
+    if (window.KFStore && typeof window.KFStore.saveStore === 'function') {
+      window.KFStore.saveStore(store);
+      return;
+    }
+    try {
+      localStorage.setItem('TEST_kakeiflow_store_data_permanent', JSON.stringify(store));
+    } catch (e) {}
   }
 
   function injectStyles() {

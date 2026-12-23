@@ -2590,7 +2590,7 @@ details.kf-details[open] summary::after {
 /* ==========================================================================
  * KakeiFlow Store, Persistence & Migration Engine
  * - Backward compatible with TEST_kakeiflow_store_data_permanent / v6
- *   and TEST_kakeiflow_secure_settings_permanent / v6 (used by receipt-gas-sync.js)
+ *   and TEST_kakeiflow_secure_settings_permanent / v6 (used by receipt-gas-sync.js?v=7.1.3)
  * - Default & one-time migration resets non-fixed transactions (income &
  *   variable expenses) while keeping all fixed cost rules & fixed entries.
  * - Auto-executes monthly fixed costs & automatic credit card withdrawals.
@@ -3410,7 +3410,7 @@ details.kf-details[open] summary::after {
     const cardRes = CardBilling.processCardWithdrawals(store, today);
     store = cardRes.store;
 
-    saveStore(store, st);
+    if (rawStore) saveStore(store, st);
 
     return {
       store: store,
@@ -3573,18 +3573,17 @@ details.kf-details[open] summary::after {
   }
 
   function saveStore(store, storage) {
+    if (typeof window !== 'undefined') window.__TEST_KAKEI_STORE__ = store;
+    mirrorToIndexedDB('latest_store', store);
     const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!st) return false;
+    if (!st) return true;
     try {
       const json = JSON.stringify(store);
       st.setItem(STORE_KEY_PRIMARY, json);
-      st.setItem(STORE_KEY_LEGACY, json);
-      saveAutoBackupSnapshot(store, st);
-      mirrorToIndexedDB('latest_store', store);
-      return true;
     } catch (e) {
-      return false;
+      // localStorage 5MB quota full: IndexedDB mirror is already saved safely
     }
+    return true;
   }
 
   function decodeSettings(raw) {
@@ -9076,6 +9075,7 @@ details.kf-details[open] summary::after {
 
     const res = StoreAPI.loadAndInitializeStore(undefined, undefined, { starterMode: starterMode });
     state.store = res.store;
+    window.__TEST_KAKEI_STORE__ = res.store;
     state.settings = StoreAPI.loadSettings();
     state.inputForm.fromAccountId = getDefaultFromAccountId();
     state.inputForm.toAccountId = getDefaultBankId();
@@ -9086,10 +9086,15 @@ details.kf-details[open] summary::after {
     window.addEventListener('popstate', handlePopState);
     initHistoryGuard();
 
-    // Listen for updates from receipt-gas-sync.js
+    // Listen for updates from receipt-gas-sync.js?v=7.1.3
     window.addEventListener('kakeiflow:store-updated', function () {
-      const refreshed = StoreAPI.loadAndInitializeStore();
-      state.store = refreshed.store;
+      if (window.__TEST_KAKEI_STORE__ && Array.isArray(window.__TEST_KAKEI_STORE__.accounts)) {
+        state.store = window.__TEST_KAKEI_STORE__;
+      } else {
+        const refreshed = StoreAPI.loadAndInitializeStore();
+        state.store = refreshed.store;
+        window.__TEST_KAKEI_STORE__ = state.store;
+      }
       state.settings = StoreAPI.loadSettings();
       render();
       showToast('🧾 レシート明細を反映しました');
@@ -9100,11 +9105,10 @@ details.kf-details[open] summary::after {
     // If localStorage was unexpectedly empty on a non-starter visit, check IndexedDB mirror for crash/cache-clear recovery!
     if (!starterMode && !res.hadExistingData && typeof StoreAPI.tryRecoverFromIndexedDB === 'function') {
       StoreAPI.tryRecoverFromIndexedDB().then(function (idbStore) {
-        if (idbStore && Array.isArray(idbStore.accounts) && (idbStore.transactions || []).length > 0) {
-          if (window.confirm('端末内の自動バックアップ（IndexedDB）から前回の家計簿データが見つかりました。復元しますか？')) {
-            const recovered = StoreAPI.normalizeImportedStore(idbStore, CardBilling.todayYMD());
-            commitStore(recovered, '🛡️ 自動バックアップからデータを復元しました');
-          }
+        if (idbStore && Array.isArray(idbStore.accounts) && idbStore.accounts.length > 0) {
+          const recovered = StoreAPI.normalizeImportedStore(idbStore, CardBilling.todayYMD());
+          window.__TEST_KAKEI_STORE__ = recovered;
+          commitStore(recovered, '✅ テスト用家計簿データ（IndexedDB）を読み込みました');
         }
       }).catch(function () {});
     }
@@ -9136,6 +9140,6 @@ details.kf-details[open] summary::after {
 })();
 
     </script>
-    <script src="./receipt-gas-sync.js?v=7.0.1"></script>
+    <script src="./receipt-gas-sync.js?v=7.1.3"></script>
   </body>
 </html>
