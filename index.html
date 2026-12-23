@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <title>ふたりライフ（統合テスト版）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.4.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.4.1" />
 </head>
 <body>
   <!-- アプリ起動時スプラッシュ（写真＋コメント＋今日の予定・シフト表示） -->
@@ -47,7 +47,7 @@
               <div id="homeUserName" class="home-username">ゆうと 👋</div>
             </div>
             <div class="home-header-actions">
-              <span class="ver-pill" title="テスト環境">v7.4.0</span>
+              <span class="ver-pill" title="テスト環境">v7.4.1</span>
               <button id="hubManualBtn" class="icon-circle-btn" type="button" title="使い方・説明書" aria-label="使い方・説明書">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               </button>
@@ -291,7 +291,7 @@
   <div id="hubSettingsModal" class="hub-modal-bg" hidden>
     <div class="hub-modal hub-modal-tall" role="dialog" aria-modal="true" aria-label="統合設定">
       <div class="hub-modal-head">
-        <h2>⚙️ 統合設定（v7.4.0）</h2>
+        <h2>⚙️ 統合設定（v7.4.1）</h2>
         <button id="hubCloseModalBtn" class="hub-close" type="button" aria-label="閉じる">✕</button>
       </div>
 
@@ -327,7 +327,7 @@
           </div>
 
           <div class="hub-sub-box">
-            <div class="hub-sub-box-title">🌅 起動時表示の設定（写真・コメント・今日の予定）</div>
+            <div class="hub-sub-box-title" id="hubSplashBoxTitle">🌅 起動時表示の設定（この端末・ゆうと専用／完全別個）</div>
 
             <div class="hub-toggle-row">
               <label for="hubSplashEnabledToggle">
@@ -601,6 +601,6 @@
   </div>
 
   <div id="hubToast" class="hub-toast" hidden></div>
-  <script src="./app.js?v=7.4.0"></script>
+  <script src="./app.js?v=7.4.1"></script>
 </body>
 </html>

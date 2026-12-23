@@ -105,34 +105,68 @@
     });
   }
 
+  function defaultSplashPrefs() {
+    return {
+      splashEnabled: true,
+      splashShowToday: true,
+      splashDurationMs: 2500,
+      splashMessage: DEFAULT_SPLASH_MSG
+    };
+  }
+
   function loadHubConfig() {
     const defaults = {
       owner: 'yuto',
       gasUrl: DEFAULT_TEST_GAS_URL,
       passcode: DEFAULT_TEST_PASS,
       theme: 'emerald',
-      splashEnabled: true,
-      splashShowToday: true,
-      splashDurationMs: 2500,
-      splashMessage: DEFAULT_SPLASH_MSG
+      splashProfiles: {
+        yuto: defaultSplashPrefs(),
+        saya: defaultSplashPrefs()
+      }
     };
     try {
       const raw = localStorage.getItem(HUB_CFG_KEY);
       if (raw) {
         const p = JSON.parse(raw);
+        const owner = p.owner === 'saya' ? 'saya' : 'yuto';
+        const legacyPrefs = {
+          splashEnabled: p.splashEnabled !== false,
+          splashShowToday: p.splashShowToday !== false,
+          splashDurationMs: typeof p.splashDurationMs === 'number' ? p.splashDurationMs : 2500,
+          splashMessage: typeof p.splashMessage === 'string' && p.splashMessage.trim() ? p.splashMessage.trim() : DEFAULT_SPLASH_MSG
+        };
+        const rawProfiles = (p.splashProfiles && typeof p.splashProfiles === 'object') ? p.splashProfiles : {};
+        const normalizeProfile = (src, fallback) => ({
+          splashEnabled: src && typeof src.splashEnabled === 'boolean' ? src.splashEnabled : fallback.splashEnabled,
+          splashShowToday: src && typeof src.splashShowToday === 'boolean' ? src.splashShowToday : fallback.splashShowToday,
+          splashDurationMs: src && typeof src.splashDurationMs === 'number' ? src.splashDurationMs : fallback.splashDurationMs,
+          splashMessage: (src && typeof src.splashMessage === 'string' && src.splashMessage.trim()) ? src.splashMessage.trim() : fallback.splashMessage
+        });
+        const splashProfiles = {
+          yuto: normalizeProfile(rawProfiles.yuto, owner === 'yuto' ? legacyPrefs : defaultSplashPrefs()),
+          saya: normalizeProfile(rawProfiles.saya, owner === 'saya' ? legacyPrefs : defaultSplashPrefs())
+        };
+        const activeSp = splashProfiles[owner];
         return {
-          owner: String(p.owner || defaults.owner).trim(),
+          owner,
           gasUrl: String(p.gasUrl || defaults.gasUrl).trim(),
           passcode: String(p.passcode || defaults.passcode).trim(),
           theme: ['emerald', 'indigo', 'rose', 'amber'].includes(p.theme) ? p.theme : defaults.theme,
-          splashEnabled: p.splashEnabled !== false,
-          splashShowToday: p.splashShowToday !== false,
-          splashDurationMs: typeof p.splashDurationMs === 'number' ? p.splashDurationMs : defaults.splashDurationMs,
-          splashMessage: typeof p.splashMessage === 'string' && p.splashMessage.trim() ? p.splashMessage.trim() : defaults.splashMessage
+          splashEnabled: activeSp.splashEnabled,
+          splashShowToday: activeSp.splashShowToday,
+          splashDurationMs: activeSp.splashDurationMs,
+          splashMessage: activeSp.splashMessage,
+          splashProfiles
         };
       }
     } catch (ignore) {}
-    return defaults;
+    return Object.assign({}, defaults, defaultSplashPrefs());
+  }
+
+  function getSplashPrefsForOwner(cfg, ownerKey) {
+    const k = ownerKey === 'saya' ? 'saya' : 'yuto';
+    return (cfg && cfg.splashProfiles && cfg.splashProfiles[k]) ? cfg.splashProfiles[k] : defaultSplashPrefs();
   }
 
   function getActivePartnerId(cfg) {
@@ -398,27 +432,31 @@
     return list;
   }
 
-  async function loadEffectiveSplashMedia() {
-    // 1. テスト統合環境で直接編集された起動時写真設定を最優先で読む
-    let customCfg = null;
+  async function loadEffectiveSplashMedia(ownerKey) {
+    const who = ownerKey === 'saya' ? 'saya' : 'yuto';
+    const idbKey = 'splash_profile_' + who;
+    const lsKey = 'TEST_hub_splash_profile_' + who + '_v1';
+
+    // 1. 家計簿と同様に完全独立した端末ローカルDB（TEST_HubLocalDB）から対象ユーザー専用設定を読む
+    let localCfg = null;
     try {
-      customCfg = await readIdbKey('TEST_FutariCalDB', 'keyval', 'TEST_paircal_welcome_photo_dedicated_v1');
+      localCfg = await readIdbKey('TEST_HubLocalDB', 'kv', idbKey);
     } catch (ignore) {}
-    if (!customCfg) {
+    if (!localCfg) {
       try {
-        const raw = localStorage.getItem('TEST_paircal_welcome_photo_dedicated_v1');
-        if (raw) customCfg = JSON.parse(raw);
+        const raw = localStorage.getItem(lsKey);
+        if (raw) localCfg = JSON.parse(raw);
       } catch (ignore) {}
     }
 
-    if (customCfg && typeof customCfg === 'object') {
+    if (localCfg && typeof localCfg === 'object') {
       return {
-        photos: extractPhotoArray(customCfg),
-        message: typeof customCfg.message === 'string' ? customCfg.message : ''
+        photos: extractPhotoArray(localCfg),
+        message: typeof localCfg.message === 'string' ? localCfg.message : ''
       };
     }
 
-    // 2. 未編集の場合は本番ペアカレIDBから読取専用フォールバック
+    // 2. 初回未設定時のみ、既存の本番ペアカレ写真を読取専用フォールバックとして参照
     let prodCfg = null;
     try {
       prodCfg = await readIdbKey('FutariCalDB', 'keyval', 'paircal_welcome_photo_dedicated_v1');
@@ -435,21 +473,24 @@
     };
   }
 
-  async function saveSplashMedia(photos, message) {
+  async function saveSplashMedia(ownerKey, photos, message) {
+    const who = ownerKey === 'saya' ? 'saya' : 'yuto';
+    const idbKey = 'splash_profile_' + who;
+    const lsKey = 'TEST_hub_splash_profile_' + who + '_v1';
     const cleanPhotos = Array.isArray(photos) ? photos.filter(Boolean).slice(0, 12) : [];
     const payload = {
+      owner: who,
       enabled: true,
       photos: cleanPhotos,
       dataUrl: cleanPhotos[0] || '',
       message: String(message || '').trim() || DEFAULT_SPLASH_MSG,
       updatedAt: new Date().toISOString()
     };
-    await writeIdbKey('TEST_FutariCalDB', 'keyval', 'TEST_paircal_welcome_photo_dedicated_v1', payload);
-    // localStorage にはテキスト設定のみ安全にフォールバック保存（容量溢れ防止）
+    await writeIdbKey('TEST_HubLocalDB', 'kv', idbKey, payload);
     if (cleanPhotos.length === 0) {
-      safeSetLs('TEST_paircal_welcome_photo_dedicated_v1', JSON.stringify(payload));
+      safeSetLs(lsKey, JSON.stringify(payload));
     } else {
-      try { localStorage.removeItem('TEST_paircal_welcome_photo_dedicated_v1'); } catch (ignore) {}
+      try { localStorage.removeItem(lsKey); } catch (ignore) {}
     }
   }
 
@@ -502,12 +543,13 @@
 
   async function maybeShowWelcomeSplash(forcePreview = false, overrideMedia = null) {
     const cfg = loadHubConfig();
-    if (!forcePreview && !cfg.splashEnabled) return;
+    const sp = getSplashPrefsForOwner(cfg, cfg.owner);
+    if (!forcePreview && !sp.splashEnabled) return;
 
-    const media = overrideMedia || await loadEffectiveSplashMedia();
+    const media = overrideMedia || await loadEffectiveSplashMedia(cfg.owner);
     const photos = media.photos || [];
     const photoUrl = photos.length > 0 ? photos[Math.floor(Math.random() * photos.length)] : '';
-    const msgText = (media.message && media.message.trim()) || cfg.splashMessage || DEFAULT_SPLASH_MSG;
+    const msgText = (media.message && media.message.trim()) || sp.splashMessage || DEFAULT_SPLASH_MSG;
 
     const pStore = await loadPaircalStore();
     const myPid = getActivePartnerId(cfg);
@@ -1279,27 +1321,37 @@
     }
   });
 
+  async function loadSplashFieldsIntoSettings(ownerKey) {
+    const cur = loadHubConfig();
+    const who = ownerKey === 'saya' ? 'saya' : 'yuto';
+    const sp = getSplashPrefsForOwner(cur, who);
+    const media = await loadEffectiveSplashMedia(who);
+    const boxTitle = document.getElementById('hubSplashBoxTitle');
+    if (boxTitle) {
+      boxTitle.textContent = `🌅 起動時表示の設定（この端末・${who === 'saya' ? 'さや' : 'ゆうと'}専用／完全別個）`;
+    }
+    document.getElementById('hubSplashEnabledToggle').checked = sp.splashEnabled;
+    document.getElementById('hubSplashTodayToggle').checked = sp.splashShowToday;
+    document.getElementById('hubSplashDurationSelect').value = String(sp.splashDurationMs);
+    document.getElementById('hubSplashMsgInput').value = (media.message && media.message.trim()) || sp.splashMessage || DEFAULT_SPLASH_MSG;
+    editingSplashPhotos = (media.photos || []).slice();
+    splashPhotosTouched = false;
+    renderSplashPhotoGrid();
+  }
+
   async function openSettingsModal() {
     const modal = document.getElementById('hubSettingsModal');
     if (!modal) return;
     const cur = loadHubConfig();
     const kSet = loadKakeiSettingsObj();
-    const media = await loadEffectiveSplashMedia();
 
     document.getElementById('hubOwnerSelect').value = cur.owner;
     document.getElementById('hubThemeSelect').value = cur.theme;
-    document.getElementById('hubSplashEnabledToggle').checked = cur.splashEnabled;
-    document.getElementById('hubSplashTodayToggle').checked = cur.splashShowToday;
-    document.getElementById('hubSplashDurationSelect').value = String(cur.splashDurationMs);
-    document.getElementById('hubSplashMsgInput').value = (media.message && media.message.trim()) || cur.splashMessage || DEFAULT_SPLASH_MSG;
     document.getElementById('hubGasUrlInput').value = cur.gasUrl;
     document.getElementById('hubPasscodeInput').value = cur.passcode;
     document.getElementById('hubMonthlyBudgetInput').value = kSet.monthlyBudget || '';
 
-    editingSplashPhotos = (media.photos || []).slice();
-    splashPhotosTouched = false;
-    renderSplashPhotoGrid();
-
+    await loadSplashFieldsIntoSettings(cur.owner);
     modal.hidden = false;
   }
 
@@ -1598,6 +1650,10 @@
       maybeShowWelcomeSplash(true, { photos: editingSplashPhotos.slice(), message: draftMsg });
     });
 
+    document.getElementById('hubOwnerSelect').addEventListener('change', (e) => {
+      loadSplashFieldsIntoSettings(e.target.value);
+    });
+
     document.getElementById('hubThemeSelect').addEventListener('change', (e) => {
       applyHubTheme(e.target.value);
     });
@@ -1613,28 +1669,38 @@
       showToast(`💰 月間予算を ¥${val.toLocaleString()} に更新しました`);
     });
 
-    // 共通・起動時設定（写真・コメント含む）の保存
+    // 共通・起動時設定（この端末＆利用者ごとに完全個別保存）
     document.getElementById('hubSaveSettingsBtn').addEventListener('click', async () => {
+      const prev = loadHubConfig();
+      const ownerVal = document.getElementById('hubOwnerSelect').value === 'saya' ? 'saya' : 'yuto';
       const msgVal = document.getElementById('hubSplashMsgInput').value.trim() || DEFAULT_SPLASH_MSG;
-      const next = {
-        owner: document.getElementById('hubOwnerSelect').value || 'yuto',
-        theme: document.getElementById('hubThemeSelect').value || 'emerald',
+      const mySplashPrefs = {
         splashEnabled: document.getElementById('hubSplashEnabledToggle').checked,
         splashShowToday: document.getElementById('hubSplashTodayToggle').checked,
         splashDurationMs: Number(document.getElementById('hubSplashDurationSelect').value),
-        splashMessage: msgVal,
+        splashMessage: msgVal
+      };
+      const nextProfiles = Object.assign({}, prev.splashProfiles || { yuto: defaultSplashPrefs(), saya: defaultSplashPrefs() });
+      nextProfiles[ownerVal] = mySplashPrefs;
+      const next = {
+        owner: ownerVal,
+        theme: document.getElementById('hubThemeSelect').value || 'emerald',
+        splashEnabled: mySplashPrefs.splashEnabled,
+        splashShowToday: mySplashPrefs.splashShowToday,
+        splashDurationMs: mySplashPrefs.splashDurationMs,
+        splashMessage: mySplashPrefs.splashMessage,
+        splashProfiles: nextProfiles,
         gasUrl: document.getElementById('hubGasUrlInput').value.trim() || DEFAULT_TEST_GAS_URL,
         passcode: document.getElementById('hubPasscodeInput').value.trim() || DEFAULT_TEST_PASS
       };
       syncConfigToAllTestApps(next);
-      // 起動時写真またはコメントを保存（テストIDBへ安全保存・本番無傷）
       if (splashPhotosTouched || editingSplashPhotos.length > 0 || msgVal !== DEFAULT_SPLASH_MSG) {
-        await saveSplashMedia(editingSplashPhotos, msgVal);
+        await saveSplashMedia(ownerVal, editingSplashPhotos, msgVal);
       }
       modal.hidden = true;
       reloadLoadedFrames();
       await refreshHomeDashboard(true);
-      showToast('✅ 共通・起動時設定を保存しました');
+      showToast(`✅ ${ownerVal === 'saya' ? 'さや' : 'ゆうと'}の共通・起動時設定を保存しました`);
     });
 
     // 統合設定 → 各機能の設定画面へダイレクトジャンプ
@@ -1783,6 +1849,7 @@
       });
       try { indexedDB.deleteDatabase('TEST_KakeiFlowBackupDB'); } catch (ignore) {}
       try { indexedDB.deleteDatabase('TEST_FutariCalDB'); } catch (ignore) {}
+      try { indexedDB.deleteDatabase('TEST_HubLocalDB'); } catch (ignore) {}
       paircalStoreCache = null;
       editingSplashPhotos = [];
       const fresh = loadHubConfig();
