@@ -2590,7 +2590,7 @@ details.kf-details[open] summary::after {
 /* ==========================================================================
  * KakeiFlow Store, Persistence & Migration Engine
  * - Backward compatible with TEST_kakeiflow_store_data_permanent / v6
- *   and TEST_kakeiflow_secure_settings_permanent / v6 (used by receipt-gas-sync.js?v=7.1.3)
+ *   and TEST_kakeiflow_secure_settings_permanent / v6 (used by receipt-gas-sync.js)
  * - Default & one-time migration resets non-fixed transactions (income &
  *   variable expenses) while keeping all fixed cost rules & fixed entries.
  * - Auto-executes monthly fixed costs & automatic credit card withdrawals.
@@ -9086,7 +9086,7 @@ details.kf-details[open] summary::after {
     window.addEventListener('popstate', handlePopState);
     initHistoryGuard();
 
-    // Listen for updates from receipt-gas-sync.js?v=7.1.3
+    // Listen for updates from receipt-gas-sync.js
     window.addEventListener('kakeiflow:store-updated', function () {
       if (window.__TEST_KAKEI_STORE__ && Array.isArray(window.__TEST_KAKEI_STORE__.accounts)) {
         state.store = window.__TEST_KAKEI_STORE__;
@@ -9140,6 +9140,6 @@ details.kf-details[open] summary::after {
 })();
 
     </script>
-    <script src="./receipt-gas-sync.js?v=7.1.3"></script>
+    <!-- Unified receipt flow handled by hub -->
   </body>
 </html>

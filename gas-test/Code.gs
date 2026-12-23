@@ -9,7 +9,7 @@
  * 役割: 定数定義・スクリプトプロパティ管理・初期セットアップ
  */
 
-const APP_VERSION = 'v7.1.3';
+const APP_VERSION = 'v7.2.0';
 const DAILY_AI_LIMIT = 15;
 
 // 既存「レシピ集」フォルダ（読み取り専用で参照）

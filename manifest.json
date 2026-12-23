@@ -1,12 +1,12 @@
 {
-  "name": "テスト統合アプリ（レシート・家計簿・レシピ・ペアカレ）",
-  "short_name": "テスト統合",
-  "description": "4アプリの全機能を1つにまとめた本番完全隔離テスト環境",
+  "name": "ふたりライフ（統合テスト版）",
+  "short_name": "ふたりライフ",
+  "description": "カレンダー・家計簿・レシピ・レシートを1つにまとめた統合アプリ（本番完全隔離テスト版）",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0F172A",
-  "theme_color": "#1E293B",
+  "background_color": "#F8FAFC",
+  "theme_color": "#FFFFFF",
   "icons": [
     {
       "src": "./icon.svg",

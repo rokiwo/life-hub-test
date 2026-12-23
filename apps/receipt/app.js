@@ -3,6 +3,7 @@
 
   const STORAGE_KEY_CFG = 'TEST_receipt_hub_v1_config';
   const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
+  const DEFAULT_PASSCODE = 'fridge2026';
   const MAX_IMAGES = 5;
 
   const KAKEIBO_CATEGORIES = [
@@ -27,7 +28,7 @@
     '調味料'
   ];
 
-  const PAYMENT_ACCOUNTS = [
+  const FALLBACK_PAYMENT_ACCOUNTS = [
     { id: 'acc-cash-wallet', label: '👛 現金' },
     { id: 'acc-emoney-paypay', label: '📱 PayPay' },
     { id: 'acc-card-main', label: '💳 クレジットカード' },
@@ -38,15 +39,190 @@
     { id: 'acc-bank-smbc', label: '🏦 三井住友銀行' }
   ];
 
+  const DEFAULT_SUBCATEGORY_BY_CAT = {
+    '食費': 'スーパー・食料品',
+    '日用品・家族': 'ドラッグストア・日用品',
+    '衣服・美容': '衣服・美容',
+    '医療・保険': '病院・薬',
+    '趣味・娯楽・交際': '趣味・娯楽',
+    '自動車': 'ガソリン・駐車場',
+    'その他・雑費': 'その他'
+  };
+
   const state = {
     config: loadConfig(),
-    selectedFiles: [], // { name, mimeType, base64, dataUrl }
+    selectedFiles: [],
     batches: [],
     openTasks: [],
-    activeBatch: null, // { batchId, createdAt, status, data, stepState }
+    paymentAccounts: FALLBACK_PAYMENT_ACCOUNTS.slice(),
+    activeBatch: null,
+    justAnalyzedBatch: null,
     isCommitting: false,
     view: 'home' // 'home' | 'review'
   };
+
+  // --- IndexedDB helpers (TEST_KakeiFlowBackupDB 直接読み書き) ---
+  function readIdbKey(dbName, storeName, key) {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      try {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
+        };
+        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            if (!db.objectStoreNames.contains(storeName)) { db.close(); resolve(null); return; }
+            const tx = db.transaction(storeName, 'readonly');
+            const getReq = tx.objectStore(storeName).get(key);
+            getReq.onsuccess = () => { const v = getReq.result ?? null; try { db.close(); } catch (e) {} resolve(v); };
+            getReq.onerror = () => { try { db.close(); } catch (e) {} resolve(null); };
+          } catch (e) { try { db.close(); } catch (e2) {} resolve(null); }
+        };
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function writeIdbKey(dbName, storeName, key, value) {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') { resolve(false); return; }
+      try {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
+        };
+        req.onerror = () => resolve(false);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            const tx = db.transaction(storeName, 'readwrite');
+            tx.objectStore(storeName).put(value, key);
+            tx.oncomplete = () => { try { db.close(); } catch (e) {} resolve(true); };
+            tx.onerror = () => { try { db.close(); } catch (e) {} resolve(false); };
+          } catch (e) { try { db.close(); } catch (e2) {} resolve(false); }
+        };
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  async function loadKakeiStoreLocal() {
+    let store = await readIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store');
+    if (store && Array.isArray(store.accounts)) return store;
+    try {
+      const raw = localStorage.getItem('TEST_kakeiflow_store_data_permanent');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.accounts)) return parsed;
+      }
+    } catch (ignore) {}
+    return null;
+  }
+
+  async function refreshPaymentAccountsFromKakeiFlow() {
+    const store = await loadKakeiStoreLocal();
+    if (store && Array.isArray(store.accounts) && store.accounts.length > 0) {
+      const usable = store.accounts
+        .filter((a) => a && a.id && a.type !== 'reserve')
+        .map((a) => ({
+          id: a.id,
+          label: `${a.icon ? a.icon + ' ' : ''}${a.name}`
+        }));
+      if (usable.length > 0) {
+        state.paymentAccounts = usable;
+        return;
+      }
+    }
+    state.paymentAccounts = FALLBACK_PAYMENT_ACCOUNTS.slice();
+  }
+
+  /**
+   * 確定した家計簿明細をテスト版KakeiFlow（IndexedDB＋可能ならlocalStorage）へ即時自動反映
+   */
+  async function applyBatchDirectlyToLocalKakeiFlow(batchId, dataObj) {
+    const store = await loadKakeiStoreLocal();
+    if (!store || !Array.isArray(store.accounts)) return { applied: 0, txIds: [] };
+    if (!Array.isArray(store.transactions)) store.transactions = [];
+
+    const existingIds = new Set(store.transactions.map((t) => t && t.id));
+    const accounts = store.accounts.map((a) => Object.assign({}, a));
+    const fallbackAcc =
+      accounts.find((a) => a.id === 'acc-cash-wallet') ||
+      accounts.find((a) => a.type !== 'reserve') ||
+      accounts[0];
+    const fallbackId = fallbackAcc ? fallbackAcc.id : '';
+
+    const addedTxs = [];
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const receipts = Array.isArray(dataObj && dataObj.receipts) ? dataObj.receipts : [];
+
+    receipts.forEach((rcpt, rIdx) => {
+      const storeName = String(rcpt.storeName || '').trim() || '不明な店舗';
+      const dateStr = String(rcpt.date || '').trim() || todayStr;
+      let fromId = String(rcpt.fromAccountId || fallbackId).trim();
+      if (!accounts.some((a) => a.id === fromId)) fromId = fallbackId;
+
+      (Array.isArray(rcpt.kakeiboEntries) ? rcpt.kakeiboEntries : []).forEach((ent, eIdx) => {
+        if (ent.enabled === false) return;
+        const amt = Math.round(Number(ent.amount || 0));
+        if (amt === 0) return;
+        const txId = `rh_${batchId}_${rIdx}_${eIdx}`;
+        if (existingIds.has(txId)) return;
+
+        const cat = String(ent.category || 'その他・雑費').trim();
+        const sub = String(ent.subCategory || DEFAULT_SUBCATEGORY_BY_CAT[cat] || '').trim();
+        const memo = String(ent.itemsSummary || '').trim()
+          ? `${storeName}（${String(ent.itemsSummary).trim()}）`
+          : storeName;
+
+        const tx = {
+          id: txId,
+          type: 'expense',
+          date: dateStr,
+          amount: amt,
+          fromAccountId: fromId,
+          category: cat,
+          subCategory: sub,
+          minorCategory: '',
+          description: memo,
+          source: 'ai',
+          createdAt: new Date().toISOString()
+        };
+
+        // 口座残高をKakeiFlowと同じルールで自動更新
+        accounts.forEach((acc) => {
+          if (acc.id !== fromId) return;
+          const bal = Number(acc.balance) || 0;
+          acc.balance = acc.type === 'credit_card' ? bal + amt : bal - amt;
+        });
+
+        addedTxs.push(tx);
+        existingIds.add(txId);
+      });
+    });
+
+    if (addedTxs.length > 0) {
+      store.accounts = accounts;
+      store.transactions = addedTxs.concat(store.transactions);
+      await writeIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store', store);
+      try {
+        localStorage.setItem('TEST_kakeiflow_store_data_permanent', JSON.stringify(store));
+      } catch (ignore) {}
+    }
+
+    return { applied: addedTxs.length, txIds: addedTxs.map((t) => t.id) };
+  }
+
+  function notifyParent(payload) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(payload, '*');
+      }
+    } catch (ignore) {}
+  }
 
   // --- Config ---
   function loadConfig() {
@@ -56,27 +232,18 @@
         const parsed = JSON.parse(raw);
         return {
           apiUrl: String(parsed.apiUrl || DEFAULT_API_URL).trim(),
-          passcode: String(parsed.passcode || '').trim(),
-          owner: String(parsed.owner || '').trim()
+          passcode: String(parsed.passcode || DEFAULT_PASSCODE).trim(),
+          owner: String(parsed.owner || 'yuto').trim()
         };
       }
     } catch (ignore) {}
-    return { apiUrl: DEFAULT_API_URL, passcode: '', owner: '' };
-  }
-
-  function saveConfig(next) {
-    state.config = {
-      apiUrl: String(next.apiUrl || DEFAULT_API_URL).trim(),
-      passcode: String(next.passcode || '').trim(),
-      owner: String(next.owner || '').trim()
-    };
-    localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(state.config));
+    return { apiUrl: DEFAULT_API_URL, passcode: DEFAULT_PASSCODE, owner: 'yuto' };
   }
 
   function ownerDisplayName(owner) {
     if (owner === 'yuto') return 'ゆうと';
     if (owner === 'saya') return 'さや';
-    return '未設定';
+    return 'ゆうと';
   }
 
   // --- Toast & Loading ---
@@ -97,39 +264,9 @@
     if (ov) ov.hidden = !show;
   }
 
-  // --- 戻るボタンでホームに戻らないガード ---
-  function setupBackButtonGuard() {
-    try {
-      history.replaceState({ receiptHubGuard: 'root' }, '');
-      history.pushState({ receiptHubGuard: 'stay' }, '');
-    } catch (ignore) {}
-
-    window.addEventListener('popstate', () => {
-      const settingsModal = document.getElementById('settingsModal');
-      if (settingsModal && !settingsModal.hidden) {
-        settingsModal.hidden = true;
-        pushGuardState();
-        return;
-      }
-      if (state.view === 'review') {
-        showHomeView();
-        pushGuardState();
-        return;
-      }
-      // トップ画面ではアプリ終了（ホームへ戻る）をブロックして踏みとどまる
-      pushGuardState();
-      showToast('誤操作防止のため戻るボタンを無効にしています');
-    });
-  }
-
-  function pushGuardState() {
-    try {
-      history.pushState({ receiptHubGuard: 'stay', t: Date.now() }, '');
-    } catch (ignore) {}
-  }
-
   // --- API通信 ---
   async function apiGet(action, params = {}) {
+    state.config = loadConfig();
     if (!state.config.apiUrl) throw new Error('GAS URLが未設定です');
     const qs = new URLSearchParams(Object.assign({
       action,
@@ -146,6 +283,7 @@
   }
 
   async function apiPost(action, body = {}) {
+    state.config = loadConfig();
     if (!state.config.apiUrl) throw new Error('GAS URLが未設定です');
     const res = await fetch(state.config.apiUrl, {
       method: 'POST',
@@ -163,7 +301,7 @@
     return data;
   }
 
-  // --- 画像圧縮（GASサイズ制限＆トークン節約: 長辺1024px・JPEG 0.75） ---
+  // --- 画像圧縮（長辺1024px・JPEG 0.75） ---
   function compressImage(file, maxDim = 1024, quality = 0.75) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -194,11 +332,8 @@
 
   // --- データ読込 ---
   async function loadBatches(silent = false) {
-    if (!state.config.passcode || !state.config.owner) {
-      openSettingsModal();
-      showToast('最初に利用者（ゆうと／さや）と合言葉を設定してください');
-      return;
-    }
+    state.config = loadConfig();
+    await refreshPaymentAccountsFromKakeiFlow();
     if (!silent) document.getElementById('syncStatusText').textContent = '同期中...';
     try {
       const data = await apiGet('receiptBatches');
@@ -211,14 +346,12 @@
       document.getElementById('modelNameBadge').textContent = data.model || '-';
       const who = ownerDisplayName(state.config.owner);
       document.getElementById('syncStatusText').textContent =
-        state.batches.length > 0 ? `👤 ${who} / 確認待ち ${state.batches.length}件` : `👤 ${who} / 最新の状態です`;
+        state.batches.length > 0 ? `👤 ${who} / 確認待ち ${state.batches.length}件` : `👤 ${who} / 確認待ちなし`;
       renderHome();
+      notifyParent({ type: 'life-hub:receipt-batches-updated', count: state.batches.length });
     } catch (err) {
       document.getElementById('syncStatusText').textContent = '接続エラー';
       showToast(err.message);
-      if (/合言葉|パスコード/.test(err.message)) {
-        openSettingsModal();
-      }
     }
   }
 
@@ -232,7 +365,8 @@
     renderHome();
   }
 
-  function openReviewView(batch) {
+  async function openReviewView(batch) {
+    await refreshPaymentAccountsFromKakeiFlow();
     state.view = 'review';
     state.activeBatch = JSON.parse(JSON.stringify(batch));
     document.getElementById('homeView').hidden = true;
@@ -257,17 +391,14 @@
         const stores = rcpts.map((r) => r.storeName || '不明').join('・') || 'レシート';
         const total = rcpts.reduce((sum, r) => sum + Number(r.receiptTotal || 0), 0);
         const hasWarn = rcpts.some((r) => r.needsReview || r.isDuplicate) || b.status === 'partial';
-        const st = b.stepState || {};
-        const kLabel = st.kakeibo?.status === 'done' ? '💰家計簿:済' : (st.kakeibo?.status === 'discarded' ? '💰家計簿:破棄' : '💰家計簿:未');
-        const fLabel = (st.fridge?.status === 'done' && st.tasks?.status === 'done') ? '🥬在庫:済' : (st.fridge?.status === 'discarded' ? '🥬在庫:破棄' : '🥬在庫:未');
         const item = document.createElement('div');
         item.className = 'batch-item';
         item.innerHTML = `
           <div style="min-width:0;">
             <div class="batch-item-title" style="word-break:break-word;">${escapeHtml(stores)} (${rcpts.length}枚 / ¥${total.toLocaleString()})</div>
-            <div class="batch-item-sub">${kLabel} ／ ${fLabel}${hasWarn ? ' ・ ⚠️要確認' : ''}</div>
+            <div class="batch-item-sub">家計簿・冷蔵庫・ToDo 未反映${hasWarn ? ' ・ ⚠️要確認' : ''}</div>
           </div>
-          <span class="pill" style="flex-shrink:0;">開く</span>
+          <span class="pill" style="flex-shrink:0;">確認する</span>
         `;
         item.addEventListener('click', () => openReviewView(b));
         listEl.appendChild(item);
@@ -302,7 +433,7 @@
     });
   }
 
-  // --- 確認画面描画 ---
+  // --- 確認画面描画（元の使いやすい編集UIをそのまま維持） ---
   function renderReview() {
     const batch = state.activeBatch;
     if (!batch || !batch.data) return;
@@ -315,7 +446,9 @@
     const container = document.getElementById('receiptCardsContainer');
     container.innerHTML = '';
 
-    receipts.forEach((rcpt, rIdx) => {
+    const defaultAccId = state.paymentAccounts[0] ? state.paymentAccounts[0].id : 'acc-cash-wallet';
+
+    receipts.forEach((rcpt) => {
       const entries = Array.isArray(rcpt.kakeiboEntries) ? rcpt.kakeiboEntries : [];
       const fridgeItems = Array.isArray(rcpt.fridgeItems) ? rcpt.fridgeItems : [];
       const enabledSum = entries
@@ -323,6 +456,10 @@
         .reduce((acc, e) => acc + Math.round(Number(e.amount || 0)), 0);
       const diff = enabledSum - Math.round(Number(rcpt.receiptTotal || 0));
       const hasDiff = Number(rcpt.receiptTotal || 0) > 0 && diff !== 0;
+
+      if (!state.paymentAccounts.some((a) => a.id === rcpt.fromAccountId)) {
+        rcpt.fromAccountId = defaultAccId;
+      }
 
       const card = document.createElement('div');
       card.className = 'card receipt-card' + ((rcpt.needsReview || hasDiff) ? ' needs-review' : '');
@@ -336,8 +473,8 @@
         bannersHtml += `<div class="banner banner-warn">🔴 要確認：${escapeHtml(msg)}</div>`;
       }
 
-      const accountOptions = PAYMENT_ACCOUNTS.map((a) =>
-        `<option value="${a.id}" ${rcpt.fromAccountId === a.id ? 'selected' : ''}>${a.label}</option>`
+      const accountOptions = state.paymentAccounts.map((a) =>
+        `<option value="${escapeHtml(a.id)}" ${rcpt.fromAccountId === a.id ? 'selected' : ''}>${escapeHtml(a.label)}</option>`
       ).join('');
 
       card.innerHTML = `
@@ -395,7 +532,6 @@
         </div>
       `;
 
-      // 基本情報バインド
       card.querySelector('[data-field="date"]').addEventListener('change', (e) => { rcpt.date = e.target.value; });
       card.querySelector('[data-field="storeName"]').addEventListener('input', (e) => { rcpt.storeName = e.target.value; });
       card.querySelector('[data-field="fromAccountId"]').addEventListener('change', (e) => { rcpt.fromAccountId = e.target.value; });
@@ -404,7 +540,6 @@
         renderReview();
       });
 
-      // 家計簿行描画
       const kWrap = card.querySelector('.kakeibo-entries-wrap');
       entries.forEach((ent, eIdx) => {
         const row = document.createElement('div');
@@ -450,7 +585,6 @@
         renderReview();
       });
 
-      // 冷蔵庫在庫行描画
       const fWrap = card.querySelector('.fridge-items-wrap');
       if (fridgeItems.length === 0) {
         fWrap.innerHTML = '<div class="card-desc" style="margin-top:6px;">食品・調味料の抽出なし</div>';
@@ -506,20 +640,14 @@
   function renderStepStatus(stepState) {
     const banner = document.getElementById('stepStatusBanner');
     const list = document.getElementById('stepStatusList');
-    if (!stepState) {
-      banner.hidden = true;
-      return;
-    }
+    if (!stepState) { banner.hidden = true; return; }
     const steps = [
       { key: 'kakeibo', label: '① 家計簿明細' },
       { key: 'fridge', label: '② 冷蔵庫在庫' },
       { key: 'tasks', label: '③ Google ToDo完了' }
     ];
     const hasAnyProgress = steps.some((s) => stepState[s.key] && stepState[s.key].status !== 'pending');
-    if (!hasAnyProgress) {
-      banner.hidden = true;
-      return;
-    }
+    if (!hasAnyProgress) { banner.hidden = true; return; }
     banner.hidden = false;
     list.innerHTML = steps.map((s) => {
       const st = stepState[s.key] || { status: 'pending', count: 0, error: '' };
@@ -611,6 +739,20 @@
       `家計簿 ¥${kakeiboSum.toLocaleString()} / 食材 ${fridgeCount}品 / ToDo完了 ${todoCount}件`;
   }
 
+  // --- 解析後の選択モーダル（今すぐ確認 / あとで確認） ---
+  function showPostAnalyzeChoice(batch) {
+    state.justAnalyzedBatch = batch;
+    const rcpts = (batch && batch.data && Array.isArray(batch.data.receipts)) ? batch.data.receipts : [];
+    const total = rcpts.reduce((s, r) => s + Math.round(Number(r.receiptTotal || 0)), 0);
+    const fridgeCnt = rcpts.reduce((s, r) => s + (Array.isArray(r.fridgeItems) ? r.fridgeItems.length : 0), 0);
+    const taskCnt = (batch && batch.data && Array.isArray(batch.data.matchedTasks)) ? batch.data.matchedTasks.length : 0;
+    const stores = rcpts.map((r) => r.storeName || '不明').join('・') || 'レシート';
+
+    document.getElementById('postAnalyzeSummary').innerHTML =
+      `${escapeHtml(stores)}（${rcpts.length}枚）<br/>税込合計 <strong>¥${total.toLocaleString()}</strong> ／ 食材 <strong>${fridgeCnt}品</strong> ／ ToDo一致 <strong>${taskCnt}件</strong>`;
+    document.getElementById('postAnalyzeModal').hidden = false;
+  }
+
   // --- アクション ---
   async function handleFilesPicked(fileList) {
     const incoming = Array.from(fileList || []);
@@ -640,11 +782,6 @@
 
   async function handleAnalyze() {
     if (state.selectedFiles.length === 0) return;
-    if (!state.config.passcode || !state.config.owner) {
-      openSettingsModal();
-      showToast('先に利用者（ゆうと／さや）と合言葉を設定してください');
-      return;
-    }
     const btn = document.getElementById('analyzeBtn');
     btn.disabled = true;
     setLoading(true, `AIが${state.selectedFiles.length}枚のレシートを一括解析中...`);
@@ -660,8 +797,7 @@
       renderSelectedPreviews();
       await loadBatches(true);
       if (resp.batch) {
-        openReviewView(resp.batch);
-        showToast('解析完了！内容を確認して確定してください');
+        showPostAnalyzeChoice(resp.batch);
       }
     } catch (err) {
       showToast('解析エラー: ' + err.message);
@@ -671,7 +807,7 @@
     }
   }
 
-  async function handleSaveDraft() {
+  async function handleSaveDraftAndDefer() {
     if (!state.activeBatch) return;
     setLoading(true, '編集内容を一時保存中...');
     try {
@@ -679,8 +815,9 @@
         batchId: state.activeBatch.batchId,
         data: state.activeBatch.data
       });
-      showToast('一時保存しました');
       await loadBatches(true);
+      showHomeView();
+      notifyParent({ type: 'life-hub:receipt-saved-later', count: state.batches.length });
     } catch (err) {
       showToast('保存失敗: ' + err.message);
     } finally {
@@ -738,20 +875,38 @@
     state.isCommitting = true;
     const btn = document.getElementById('commitBatchBtn');
     btn.disabled = true;
-    setLoading(true, '家計簿・冷蔵庫在庫・ToDoへ一括反映中...');
+    setLoading(true, '家計簿・冷蔵庫在庫・タスクへ一括反映中...');
     try {
+      const batchId = state.activeBatch.batchId;
+      const editedData = state.activeBatch.data;
+
+      // 1. GASへ一括確定（家計簿台帳・冷蔵庫在庫・Google ToDo完了）
       const resp = await apiPost('commitReceiptBatch', {
-        batchId: state.activeBatch.batchId,
-        data: state.activeBatch.data
+        batchId,
+        data: editedData
       });
       const result = resp.result || {};
+      const st = result.stepState || {};
+
+      // 2. テスト版家計簿（IndexedDB）へ即座に取引＆口座残高を自動反映＋GAS側も取込済にマーク
+      if (!st.kakeibo || st.kakeibo.status === 'done') {
+        const localRes = await applyBatchDirectlyToLocalKakeiFlow(batchId, editedData);
+        if (localRes.txIds.length > 0) {
+          await apiPost('markKakeiboImported', { txIds: localRes.txIds }).catch(() => {});
+        }
+      }
+
       if (result.allOk || result.status === 'done') {
-        const st = result.stepState || {};
-        showToast(
-          `反映完了！家計簿${st.kakeibo?.count || 0}件・在庫${st.fridge?.count || 0}品・ToDo${st.tasks?.count || 0}件`
-        );
+        const summaryMsg =
+          `✅ 自動反映完了！家計簿${st.kakeibo?.count || 0}件・冷蔵庫${st.fridge?.count || 0}品・ToDo${st.tasks?.count || 0}件`;
+        showToast(summaryMsg);
         showHomeView();
         await loadBatches(true);
+        notifyParent({
+          type: 'life-hub:receipt-committed',
+          remainingCount: state.batches.length,
+          summary: summaryMsg
+        });
       } else {
         state.activeBatch.status = result.status || 'partial';
         state.activeBatch.stepState = result.stepState;
@@ -767,22 +922,6 @@
     }
   }
 
-  // --- 設定モーダル ---
-  function openSettingsModal() {
-    const ownerEl = document.getElementById('ownerSelect');
-    if (ownerEl) ownerEl.value = state.config.owner || '';
-    const urlEl = document.getElementById('apiUrlInput');
-    if (urlEl) urlEl.value = state.config.apiUrl || DEFAULT_API_URL;
-    const passEl = document.getElementById('passcodeInput');
-    if (passEl) passEl.value = state.config.passcode || '';
-    const modalEl = document.getElementById('settingsModal');
-    if (modalEl) modalEl.hidden = false;
-  }
-
-  function closeSettingsModal() {
-    document.getElementById('settingsModal').hidden = true;
-  }
-
   function escapeHtml(s) {
     return String(s || '')
       .replace(/&/g, '&amp;')
@@ -791,14 +930,22 @@
       .replace(/"/g, '&quot;');
   }
 
-  // --- 初期化 ---
-  function init() {
-    setupBackButtonGuard();
-
-    if ('serviceWorker' in navigator) {
-      Promise.resolve().catch(() => {});
+  // 親ハブからの「最新確認待ちをすぐ開く」メッセージ受信
+  window.addEventListener('message', (ev) => {
+    const msg = ev && ev.data;
+    if (msg && msg.type === 'life-hub:open-latest-pending') {
+      if (state.batches.length > 0) {
+        openReviewView(state.batches[0]);
+      } else {
+        loadBatches(true).then(() => {
+          if (state.batches.length > 0) openReviewView(state.batches[0]);
+        });
+      }
     }
+  });
 
+  // --- 初期化 ---
+  async function init() {
     const fileInput = document.getElementById('receiptFileInput');
     const camInput = document.getElementById('receiptCameraInput');
     document.getElementById('pickPhotosBtn').addEventListener('click', () => {
@@ -822,28 +969,27 @@
     document.getElementById('openLatestPendingBtn').addEventListener('click', () => {
       if (state.batches[0]) openReviewView(state.batches[0]);
     });
-    document.getElementById('saveDraftBtn').addEventListener('click', handleSaveDraft);
+    document.getElementById('saveDraftBtn').addEventListener('click', handleSaveDraftAndDefer);
     document.getElementById('discardBatchBtn').addEventListener('click', handleDiscardBatch);
     document.getElementById('commitBatchBtn').addEventListener('click', handleCommitBatch);
 
-    document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
-    document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
-    document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
-      const ownerVal = document.getElementById('ownerSelect').value;
-      if (!ownerVal) {
-        showToast('利用者（ゆうと／さや）を選択してください');
-        return;
+    // 解析直後の選択モーダルボタン
+    document.getElementById('choiceReviewNowBtn').addEventListener('click', () => {
+      document.getElementById('postAnalyzeModal').hidden = true;
+      if (state.justAnalyzedBatch) {
+        openReviewView(state.justAnalyzedBatch);
+        state.justAnalyzedBatch = null;
       }
-      saveConfig({
-        owner: ownerVal,
-        apiUrl: document.getElementById('apiUrlInput').value,
-        passcode: document.getElementById('passcodeInput').value
-      });
-      closeSettingsModal();
-      await loadBatches(false);
+    });
+    document.getElementById('choiceSaveLaterBtn').addEventListener('click', () => {
+      document.getElementById('postAnalyzeModal').hidden = true;
+      state.justAnalyzedBatch = null;
+      notifyParent({ type: 'life-hub:receipt-saved-later', count: state.batches.length });
+      showToast('一時保存しました。ホームまたはここからいつでも確認できます');
     });
 
-    loadBatches(false);
+    await loadBatches(false);
+    notifyParent({ type: 'life-hub:receipt-ready' });
   }
 
   if (document.readyState === 'loading') {

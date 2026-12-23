@@ -13,7 +13,7 @@ const SRC_PAIRCAL = path.join(userHome, 'OneDrive', 'デスクトップ', 'futar
 
 const PROD_RECIPE_GAS_URL = 'https://script.google.com/macros/s/AKfycbyY3xqAnhJdvk9gd8Tf1ZU36cp_764ChF9tW7ZGlg8jK5a6y8-9Ssi4EcfB5UfA_dfBCQ/exec';
 const TEST_GAS_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
-const TEST_APP_VERSION = 'v7.1.3';
+const TEST_APP_VERSION = 'v7.2.0';
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -39,18 +39,15 @@ function mustReplace(txt, target, replacement, label) {
   return txt.replace(target, replacement);
 }
 
-// 1. Receipt Hub (TEST isolated)
+// 1. Receipt Hub (Unified Plan A 1-screen flow from hub-receipt/)
 {
+  const srcHubReceipt = path.join(rootDir, 'hub-receipt');
   const out = path.join(rootDir, 'apps', 'receipt');
   ensureDir(out);
-  copyText(path.join(SRC_RECEIPT, 'index.html'), path.join(out, 'index.html'));
+  copyText(path.join(srcHubReceipt, 'index.html'), path.join(out, 'index.html'));
   copyText(path.join(SRC_RECEIPT, 'styles.css'), path.join(out, 'styles.css'));
-  copyText(path.join(SRC_RECEIPT, 'app.js'), path.join(out, 'app.js'), (txt) =>
-    txt
-      .replaceAll('receipt_hub_v1_config', 'TEST_receipt_hub_v1_config')
-      .replaceAll(PROD_RECIPE_GAS_URL, TEST_GAS_URL)
-      .replace("navigator.serviceWorker.register('./sw.js')", 'Promise.resolve()')
-  );
+  copyText(path.join(srcHubReceipt, 'hub-theme.css'), path.join(out, 'hub-theme.css'));
+  copyText(path.join(srcHubReceipt, 'app.js'), path.join(out, 'app.js'));
   copyBin(path.join(SRC_RECEIPT, 'icon.svg'), path.join(out, 'icon.svg'));
 }
 
@@ -69,8 +66,8 @@ function mustReplace(txt, target, replacement, label) {
   copyText(path.join(SRC_KAKEIBO, 'index.html'), path.join(out, 'index.html'), (txt) => {
     let outTxt = isolateCommon(txt);
 
-    // Cache-bust receipt-gas-sync.js inside test iframe
-    outTxt = outTxt.replace(/receipt-gas-sync\.js(\?v=[^"']*)?/g, `receipt-gas-sync.js?v=${TEST_APP_VERSION.slice(1)}`);
+    // Unified hub handles receipt review in one place (apps/receipt), so remove duplicate split-review script
+    outTxt = outTxt.replace(/<script\s+src="\.\/receipt-gas-sync\.js[^"]*"><\/script>/g, '<!-- Unified receipt flow handled by hub -->');
 
     // 2a. Avoid overwriting TEST_KakeiFlowBackupDB with empty defaults before IDB recovery runs
     outTxt = mustReplace(
@@ -256,7 +253,9 @@ function mustReplace(txt, target, replacement, label) {
       .replaceAll(PROD_RECIPE_GAS_URL, TEST_GAS_URL);
 
   copyText(path.join(SRC_RECIPE, 'index.html'), path.join(out, 'index.html'), (txt) =>
-    txt.replace(/navigator\.serviceWorker\.register\([^)]*\)/g, 'Promise.resolve({ update: () => Promise.resolve() })')
+    txt
+      .replace(/navigator\.serviceWorker\.register\([^)]*\)/g, 'Promise.resolve({ update: () => Promise.resolve() })')
+      .replace(/<script\s+src="\.\/receipt-review\.js[^"]*"><\/script>/g, '<!-- Unified receipt flow handled by hub -->')
   );
   copyText(path.join(SRC_RECIPE, 'styles.css'), path.join(out, 'styles.css'));
   copyText(path.join(SRC_RECIPE, 'app.js'), path.join(out, 'app.js'), isolateRecipe);

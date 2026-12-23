@@ -3,63 +3,153 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1E293B" />
+  <meta name="theme-color" content="#FFFFFF" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="テスト統合" />
+  <meta name="apple-mobile-web-app-title" content="ふたりライフ" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <title>🧪 テスト統合アプリ（4機能オールインワン）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.1.3" />
+  <title>ふたりライフ（統合テスト版）</title>
+  <link rel="stylesheet" href="./styles.css?v=7.2.0" />
 </head>
 <body>
-  <header class="hub-bar">
-    <div class="hub-bar-left">
-      <span class="test-pill">🧪 TEST</span>
-      <span id="hubUserLabel" class="hub-user">未設定</span>
-      <span class="hub-ver">v7.1.3</span>
+  <!-- ペアカレ起動時写真スプラッシュ（統合アプリ起動時に1回だけ表示） -->
+  <div id="hubSplash" class="hub-splash" hidden>
+    <img id="hubSplashImg" class="hub-splash-img" alt="起動時写真" />
+    <div class="hub-splash-scrim"></div>
+    <div class="hub-splash-content">
+      <div id="hubSplashDate" class="hub-splash-date"></div>
+      <div id="hubSplashMsg" class="hub-splash-msg">今日も一日お疲れ様💕</div>
+      <div class="hub-splash-hint">タップしてはじめる</div>
     </div>
-    <div class="hub-bar-right">
-      <button id="hubReloadTabBtn" class="hub-btn" type="button" title="現在のタブを再読込">🔄</button>
-      <button id="hubSettingsBtn" class="hub-btn hub-btn-accent" type="button">⚙️ 共通設定</button>
-    </div>
-  </header>
+  </div>
 
+  <!-- メインステージ（ホーム画面 ＋ 4アプリ全画面切替） -->
   <main class="hub-stage">
-    <iframe id="frame-receipt" class="app-frame active" src="./apps/receipt/index.html?v=7.1.3" title="レシートまとめ登録（テスト）"></iframe>
-    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.1.3" title="家計簿 KakeiFlow（テスト）"></iframe>
-    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.1.3" title="おいしかったレシピ帳（テスト）"></iframe>
-    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.1.3" title="ペアカレ（テスト）"></iframe>
+    <!-- 案A：今日のホーム画面 -->
+    <section id="homeDashboard" class="home-dash active" aria-label="ホーム">
+      <div class="home-inner">
+        <header class="home-header">
+          <div class="home-greeting-block">
+            <div id="homeGreeting" class="home-greeting">おはようございます</div>
+            <div id="homeUserName" class="home-username">ゆうと 👋</div>
+          </div>
+          <div class="home-header-actions">
+            <span class="ver-pill" title="テスト環境">v7.2.0</span>
+            <button id="hubRefreshDashBtn" class="icon-circle-btn" type="button" title="最新化" aria-label="最新化">🔄</button>
+            <button id="hubSettingsBtn" class="icon-circle-btn" type="button" title="共通設定" aria-label="共通設定">⚙️</button>
+          </div>
+        </header>
+
+        <!-- 1. 未確認レシート通知カード -->
+        <div id="dashReceiptCard" class="dash-card dash-card-alert" hidden>
+          <div class="dash-alert-left">
+            <span class="dash-alert-ico">🧾</span>
+            <div class="dash-alert-text">
+              <div class="dash-alert-title">未確認レシート</div>
+              <div id="dashReceiptCountText" class="dash-alert-sub">1件あります</div>
+            </div>
+          </div>
+          <button id="dashOpenReceiptBtn" class="dash-alert-cta" type="button">確認する</button>
+        </div>
+
+        <!-- 2. 今日の予定＆買い物リストカード -->
+        <div id="dashCalendarCard" class="dash-card dash-card-tap" role="button" tabindex="0">
+          <div class="dash-card-head">
+            <h2 class="dash-card-title">📅 今日の予定</h2>
+            <span id="dashTodayDateLabel" class="dash-card-meta"></span>
+          </div>
+          <div id="dashTodayShifts" class="dash-pill-stack">
+            <span class="dash-muted">読み込み中...</span>
+          </div>
+          <div class="dash-divider"></div>
+          <div id="dashTodayShopping" class="dash-shopping-line">🛒 買い物リストを確認中...</div>
+        </div>
+
+        <!-- 3. 今月の家計カード -->
+        <div id="dashBudgetCard" class="dash-card dash-card-tap" role="button" tabindex="0">
+          <div class="dash-card-head">
+            <h2 class="dash-card-title">💰 今月の家計</h2>
+            <span id="dashBudgetMonthLabel" class="dash-card-meta"></span>
+          </div>
+          <div class="dash-balance-row">
+            <span class="dash-balance-label">残高合計</span>
+            <span id="dashTotalBalance" class="dash-balance-num">¥0</span>
+          </div>
+          <div class="dash-budget-pill">
+            <span id="dashMonthFoodText" class="dash-food-text">今月の食費 ¥0</span>
+            <div class="dash-bar-track">
+              <div id="dashFoodBarFill" class="dash-bar-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div id="dashMonthExpenseSub" class="dash-sub-note">今月の支出合計：¥0</div>
+        </div>
+
+        <!-- 4. 冷蔵庫・レシピカード -->
+        <div id="dashFridgeCard" class="dash-card">
+          <div class="dash-card-head">
+            <h2 class="dash-card-title">🍳 冷蔵庫・レシピ</h2>
+            <span id="dashFridgeStatusPill" class="dash-status-pill">同期中...</span>
+          </div>
+          <div id="dashFridgeCountRow" class="dash-fridge-stat">
+            <span class="dash-green-dot">●</span>
+            <span id="dashFridgeCountText">在庫を確認中...</span>
+          </div>
+          <div class="dash-chip-row">
+            <button id="dashGoFridgeBtn" class="dash-chip" type="button">＋ 食材を見る</button>
+            <button id="dashGoRecipeBtn" class="dash-chip" type="button">📖 今日の献立</button>
+          </div>
+        </div>
+
+        <div class="home-footer-note">
+          <span>🧪 テスト統合環境（本番データは完全保護）</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4つの機能ビュー（iframe・上部余計な枠なし） -->
+    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.2.0" title="ペアカレ"></iframe>
+    <iframe id="frame-receipt" class="app-frame" data-src="./apps/receipt/index.html?v=7.2.0" title="レシート読取"></iframe>
+    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.2.0" title="家計簿"></iframe>
+    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.2.0" title="レシピ・冷蔵庫"></iframe>
   </main>
 
+  <!-- 案A：5項目ボトムナビ（中央に浮かぶ📷レシートボタン） -->
   <nav class="hub-nav" aria-label="アプリ切替">
-    <button type="button" class="nav-tab active" data-tab="receipt">
-      <span class="nav-ico">🧾</span>
+    <button type="button" class="nav-tab active" data-tab="home">
+      <span class="nav-ico">🏠</span>
+      <span class="nav-lbl">ホーム</span>
+    </button>
+    <button type="button" class="nav-tab" data-tab="paircal">
+      <span class="nav-ico">📅</span>
+      <span class="nav-lbl">カレンダー</span>
+    </button>
+    <button type="button" class="nav-tab nav-tab-center" data-tab="receipt" aria-label="レシート読取">
+      <span class="nav-cam-fab">
+        <span class="nav-cam-ico">📷</span>
+        <span id="navReceiptBadge" class="nav-cam-badge" hidden>0</span>
+      </span>
       <span class="nav-lbl">レシート</span>
     </button>
     <button type="button" class="nav-tab" data-tab="kakeibo">
       <span class="nav-ico">💰</span>
-      <span class="nav-lbl">家計簿</span>
+      <span class="nav-lbl">家計</span>
     </button>
     <button type="button" class="nav-tab" data-tab="recipe">
       <span class="nav-ico">🍳</span>
       <span class="nav-lbl">レシピ</span>
     </button>
-    <button type="button" class="nav-tab" data-tab="paircal">
-      <span class="nav-ico">📅</span>
-      <span class="nav-lbl">ペアカレ</span>
-    </button>
   </nav>
 
-  <!-- 4アプリ共通テスト設定モーダル -->
+  <!-- 共通設定モーダル -->
   <div id="hubSettingsModal" class="hub-modal-bg" hidden>
     <div class="hub-modal">
       <div class="hub-modal-head">
-        <h2>🧪 テスト共通設定（全アプリ一括反映）</h2>
+        <h2>⚙️ 共通設定（テスト統合版 v7.2.0）</h2>
         <button id="hubCloseModalBtn" class="hub-close" type="button">✕</button>
       </div>
       <p class="hub-modal-note">
-        本番データとは完全に分離されたテスト環境です。ここで設定を保存すると、<strong>レシート・家計簿・レシピの3機能すべてに自動反映</strong>されます。
+        本番データとは完全に分離されたテスト環境です。ここで設定すると、<strong>レシート・家計簿・レシピのすべてに自動反映</strong>されます。
       </p>
       <div class="hub-field">
         <label for="hubOwnerSelect">👤 利用者</label>
@@ -78,13 +168,14 @@
       </div>
       <div class="hub-modal-actions">
         <button id="hubSaveSettingsBtn" class="hub-save-btn" type="button">✅ 保存して全タブに反映</button>
-        <button id="hubCopyProdDataBtn" class="hub-save-btn" type="button" style="background:#059669;">📥 本番アプリのデータをテストへコピー（本番は無傷）</button>
+        <button id="hubCopyProdDataBtn" class="hub-save-btn hub-copy-btn" type="button">📥 本番アプリのデータをテストへコピー（本番は無傷）</button>
+        <button id="hubReloadAllBtn" class="hub-soft-btn" type="button">🔄 読み込み済みタブをすべて再読込</button>
         <button id="hubResetTestDataBtn" class="hub-danger-btn" type="button">🗑️ テスト用ローカルデータを初期化</button>
       </div>
     </div>
   </div>
 
   <div id="hubToast" class="hub-toast" hidden></div>
-  <script src="./app.js?v=7.1.3"></script>
+  <script src="./app.js?v=7.2.0"></script>
 </body>
 </html>

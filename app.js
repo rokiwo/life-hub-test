@@ -5,9 +5,10 @@
   const DEFAULT_TEST_GAS_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
   const DEFAULT_TEST_PASS = 'fridge2026';
 
-  let currentTab = 'receipt';
+  let currentTab = 'home';
   let resetArmed = false;
   let resetTimer = null;
+  let pendingOpenLatestOnReceiptLoad = false;
 
   function safeSetLs(key, val) {
     try {
@@ -101,26 +102,20 @@
     return { owner: 'yuto', gasUrl: DEFAULT_TEST_GAS_URL, passcode: DEFAULT_TEST_PASS };
   }
 
-  /**
-   * テスト共通設定を、内包する3アプリ（レシート・家計簿・レシピ）のテスト用localStorageへ一括同期
-   */
   function syncConfigToAllTestApps(cfg) {
     safeSetLs(HUB_CFG_KEY, JSON.stringify(cfg));
 
-    // 1. レシートテスト版
     safeSetLs('TEST_receipt_hub_v1_config', JSON.stringify({
       owner: cfg.owner,
       apiUrl: cfg.gasUrl,
       passcode: cfg.passcode
     }));
 
-    // 2. レシピ帳テスト版
     safeSetLs('TEST_oishikattaFridge.settings.v1', JSON.stringify({
       apiUrl: cfg.gasUrl,
       passcode: cfg.passcode
     }));
 
-    // 3. 家計簿テスト版（設定はpermanentのみ保存して容量節約）
     let kSettings = {};
     try {
       const raw = localStorage.getItem('TEST_kakeiflow_secure_settings_permanent');
@@ -141,36 +136,315 @@
     el.textContent = msg;
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3800);
   }
 
-  function updateHeaderLabel(cfg) {
-    const el = document.getElementById('hubUserLabel');
-    if (el) el.textContent = cfg.owner === 'saya' ? '👤 さや' : '👤 ゆうと';
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
-  function switchTab(tabKey) {
+  function todayYmd() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatJapaneseToday() {
+    const d = new Date();
+    const w = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+    return `${d.getMonth() + 1}月${d.getDate()}日（${w}）`;
+  }
+
+  function updateGreeting(cfg) {
+    const h = new Date().getHours();
+    const greet = h < 11 ? 'おはようございます' : (h < 18 ? 'こんにちは' : 'こんばんは');
+    const gEl = document.getElementById('homeGreeting');
+    const uEl = document.getElementById('homeUserName');
+    if (gEl) gEl.textContent = greet;
+    if (uEl) uEl.textContent = (cfg.owner === 'saya' ? 'さや' : 'ゆうと') + ' 👋';
+  }
+
+  // =========================================================
+  // ペアカレ起動時写真スプラッシュ（本番IDBから読取専用で表示）
+  // =========================================================
+  function extractPhotoUrl(cfg) {
+    if (!cfg || typeof cfg !== 'object' || cfg.enabled === false) return '';
+    if (Array.isArray(cfg.photos) && cfg.photos.length > 0) {
+      const valid = cfg.photos
+        .map((p) => (typeof p === 'string' ? p : (p && (p.dataUrl || p.url)) || ''))
+        .filter(Boolean);
+      if (valid.length > 0) {
+        return valid[Math.floor(Math.random() * valid.length)];
+      }
+    }
+    return typeof cfg.dataUrl === 'string' ? cfg.dataUrl : '';
+  }
+
+  async function maybeShowWelcomeSplash() {
+    let welcomeCfg = null;
+    try {
+      welcomeCfg = await readIdbKey('FutariCalDB', 'keyval', 'paircal_welcome_photo_dedicated_v1');
+    } catch (ignore) {}
+    if (!extractPhotoUrl(welcomeCfg)) {
+      try {
+        const raw = localStorage.getItem('paircal_welcome_photo_dedicated_v1');
+        if (raw) welcomeCfg = JSON.parse(raw);
+      } catch (ignore) {}
+    }
+    const photoUrl = extractPhotoUrl(welcomeCfg);
+    if (!photoUrl) return;
+
+    const splash = document.getElementById('hubSplash');
+    const img = document.getElementById('hubSplashImg');
+    const dateEl = document.getElementById('hubSplashDate');
+    const msgEl = document.getElementById('hubSplashMsg');
+    if (!splash || !img) return;
+
+    img.src = photoUrl;
+    if (dateEl) dateEl.textContent = formatJapaneseToday();
+    if (msgEl) msgEl.textContent = (welcomeCfg && welcomeCfg.message) || '今日も一日お疲れ様💕';
+
+    splash.hidden = false;
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      splash.classList.add('fade-out');
+      setTimeout(() => { splash.hidden = true; }, 460);
+    };
+    splash.addEventListener('click', dismiss, { once: true });
+    setTimeout(dismiss, 2300);
+  }
+
+  // =========================================================
+  // 案A：ホームダッシュボードの実データ描画
+  // =========================================================
+  function updatePendingReceiptBadge(count) {
+    const n = Number(count || 0);
+    const badge = document.getElementById('navReceiptBadge');
+    const card = document.getElementById('dashReceiptCard');
+    const text = document.getElementById('dashReceiptCountText');
+    if (badge) {
+      badge.hidden = n <= 0;
+      badge.textContent = n > 9 ? '9+' : String(n);
+    }
+    if (card) card.hidden = n <= 0;
+    if (text) text.textContent = `${n}件あります`;
+  }
+
+  async function refreshCalendarCard() {
+    const dateLabel = document.getElementById('dashTodayDateLabel');
+    const shiftsEl = document.getElementById('dashTodayShifts');
+    const shopEl = document.getElementById('dashTodayShopping');
+    if (dateLabel) dateLabel.textContent = formatJapaneseToday();
+
+    let pStore = await readIdbKey('TEST_FutariCalDB', 'keyval', 'TEST_futarical_store_v1');
+    if (!pStore) {
+      try {
+        const raw = localStorage.getItem('TEST_futarical_store_v1');
+        if (raw) pStore = JSON.parse(raw);
+      } catch (ignore) {}
+    }
+
+    if (!pStore || typeof pStore !== 'object') {
+      if (shiftsEl) shiftsEl.innerHTML = '<span class="dash-muted">設定（⚙️）から本番データをコピーすると今日の予定が表示されます</span>';
+      if (shopEl) shopEl.textContent = '🛒 買い物リスト：データ未コピー';
+      return;
+    }
+
+    const today = todayYmd();
+    const partners = (pStore.metadata && pStore.metadata.partners) || {};
+    const nameA = (partners.partnerA && partners.partnerA.name) || 'ゆうと';
+    const nameB = (partners.partnerB && partners.partnerB.name) || 'さや';
+    const stampsById = {};
+    (pStore.stamps || []).forEach((st) => { if (st && st.id) stampsById[st.id] = st; });
+
+    const pills = [];
+    const shiftList = Object.values(pStore.shifts || {}).filter((s) => s && !s.deletedAt && s.date === today);
+    ['partnerA', 'partnerB'].forEach((pid) => {
+      const sh = shiftList.find((s) => s.partnerId === pid);
+      const who = pid === 'partnerA' ? nameA : nameB;
+      const cls = pid === 'partnerA' ? 'shift-pill-a' : 'shift-pill-b';
+      if (sh) {
+        const st = stampsById[sh.stampId];
+        const label = sh.customLabel || (st && st.label) || '予定あり';
+        const timeStr = (sh.startTime && sh.endTime) ? ` ${sh.startTime}-${sh.endTime}` : ((st && st.startTime && st.endTime) ? ` ${st.startTime}-${st.endTime}` : '');
+        pills.push(`<span class="shift-pill ${cls}">${escapeHtml(who)}：${escapeHtml(label)}${escapeHtml(timeStr)}</span>`);
+      }
+    });
+
+    const events = Object.values(pStore.events || {}).filter((e) => e && !e.deletedAt && !e.isTask && e.date === today);
+    events.slice(0, 3).forEach((ev) => {
+      const t = ev.startTime ? `${ev.startTime} ` : '';
+      pills.push(`<span class="shift-pill shift-pill-shared">📌 ${escapeHtml(t + (ev.title || '予定'))}</span>`);
+    });
+
+    if (shiftsEl) {
+      shiftsEl.innerHTML = pills.length > 0
+        ? pills.join('')
+        : '<span class="dash-muted">今日のシフト・予定は登録されていません</span>';
+    }
+
+    const shoppingTasks = Object.values(pStore.events || {}).filter(
+      (e) => e && !e.deletedAt && e.isTask && !e.isCompleted && (e.taskCategory === 'shopping' || /🛒/.test(e.title || ''))
+    );
+    if (shopEl) {
+      if (shoppingTasks.length > 0) {
+        const names = shoppingTasks.slice(0, 4).map((t) => String(t.title || '').replace(/^[🛒🛍️]\s*/, '').trim()).filter(Boolean);
+        const suffix = shoppingTasks.length > 4 ? ` 他${shoppingTasks.length - 4}件` : '';
+        shopEl.textContent = `🛒 買い物リスト：${names.join('・')}${suffix}`;
+      } else {
+        shopEl.textContent = '🛒 買い物リスト：未完了なし';
+      }
+    }
+  }
+
+  async function refreshBudgetCard() {
+    const monthLabel = document.getElementById('dashBudgetMonthLabel');
+    const balEl = document.getElementById('dashTotalBalance');
+    const foodEl = document.getElementById('dashMonthFoodText');
+    const fillEl = document.getElementById('dashFoodBarFill');
+    const subEl = document.getElementById('dashMonthExpenseSub');
+
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    if (monthLabel) monthLabel.textContent = `${now.getMonth() + 1}月`;
+
+    let kStore = await readIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store');
+    if (!kStore) {
+      try {
+        const raw = localStorage.getItem('TEST_kakeiflow_store_data_permanent');
+        if (raw) kStore = JSON.parse(raw);
+      } catch (ignore) {}
+    }
+
+    if (!kStore || !Array.isArray(kStore.accounts)) {
+      if (balEl) balEl.textContent = '¥---';
+      if (foodEl) foodEl.textContent = 'データ未コピー';
+      if (subEl) subEl.textContent = '設定（⚙️）から本番データをコピーできます';
+      if (fillEl) fillEl.style.width = '0%';
+      return;
+    }
+
+    const totalBal = kStore.accounts.reduce((sum, a) => {
+      if (!a || a.type === 'credit_card' || a.type === 'reserve') return sum;
+      return sum + (Number(a.balance) || 0);
+    }, 0);
+
+    let monthFood = 0;
+    let monthTotal = 0;
+    (kStore.transactions || []).forEach((t) => {
+      if (!t || t.type !== 'expense' || t.excludeFromBudget || t.reserveAllocation) return;
+      if (String(t.date || '').slice(0, 7) !== ym) return;
+      const amt = Number(t.amount) || 0;
+      monthTotal += amt;
+      if (t.category === '食費') monthFood += amt;
+    });
+
+    if (balEl) balEl.textContent = `¥${Math.round(totalBal).toLocaleString()}`;
+    if (foodEl) foodEl.textContent = `今月の食費 ¥${Math.round(monthFood).toLocaleString()}`;
+    if (subEl) subEl.textContent = `今月の支出合計：¥${Math.round(monthTotal).toLocaleString()}`;
+    const pct = monthTotal > 0 ? Math.min(100, Math.round((monthFood / monthTotal) * 100)) : 0;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+  }
+
+  async function refreshGasSummaryCards(cfg) {
+    const statusPill = document.getElementById('dashFridgeStatusPill');
+    const countText = document.getElementById('dashFridgeCountText');
+
+    // 1. 未確認レシート件数
+    try {
+      const qs = new URLSearchParams({
+        action: 'receiptBatches',
+        passcode: cfg.passcode,
+        owner: cfg.owner
+      });
+      const res = await fetch(cfg.gasUrl + '?' + qs.toString(), { method: 'GET' });
+      const data = await res.json();
+      if (data && data.status === 'ok') {
+        updatePendingReceiptBadge((data.batches || []).length);
+      }
+    } catch (ignore) {}
+
+    // 2. 冷蔵庫在庫件数
+    try {
+      const qs = new URLSearchParams({
+        action: 'inventory',
+        passcode: cfg.passcode
+      });
+      const res = await fetch(cfg.gasUrl + '?' + qs.toString(), { method: 'GET' });
+      const data = await res.json();
+      const inv = (data && Array.isArray(data.inventory)) ? data.inventory : [];
+      const inStock = inv.filter((it) => it && it.status === 'あり').length;
+      if (countText) countText.textContent = `在庫あり ${inStock}品（登録マスタ ${inv.length}品）`;
+      if (statusPill) statusPill.textContent = '最新';
+    } catch (ignore) {
+      if (countText) countText.textContent = 'タップして冷蔵庫を確認';
+      if (statusPill) statusPill.textContent = 'オフライン';
+    }
+  }
+
+  async function refreshHomeDashboard(withNetwork = true) {
+    const cfg = loadHubConfig();
+    updateGreeting(cfg);
+    await Promise.all([refreshCalendarCard(), refreshBudgetCard()]);
+    if (withNetwork) {
+      refreshGasSummaryCards(cfg);
+    }
+  }
+
+  // =========================================================
+  // タブ切替 & iframe管理
+  // =========================================================
+  function switchTab(tabKey, opts = {}) {
     currentTab = tabKey;
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tabKey);
     });
+
+    const dash = document.getElementById('homeDashboard');
+    if (dash) dash.classList.toggle('active', tabKey === 'home');
+
     document.querySelectorAll('.app-frame').forEach((fr) => {
       const isTarget = fr.id === 'frame-' + tabKey;
-      if (isTarget && !fr.getAttribute('src') && fr.dataset.src) {
-        fr.setAttribute('src', fr.dataset.src);
+      if (isTarget) {
+        if (!fr.getAttribute('src') && fr.dataset.src) {
+          fr.setAttribute('src', fr.dataset.src);
+        } else if (tabKey === 'receipt' && opts.openLatestPending) {
+          try {
+            fr.contentWindow.postMessage({ type: 'life-hub:open-latest-pending' }, '*');
+          } catch (ignore) {}
+        }
       }
       fr.classList.toggle('active', isTarget);
     });
+
+    if (tabKey === 'receipt' && opts.openLatestPending) {
+      pendingOpenLatestOnReceiptLoad = true;
+    }
+
+    if (tabKey === 'home') {
+      refreshHomeDashboard(true);
+    }
+  }
+
+  function reloadFrame(tabKey) {
+    const fr = document.getElementById('frame-' + tabKey);
+    if (fr && fr.getAttribute('src')) {
+      try { fr.contentWindow.location.reload(); } catch (ignore) {
+        fr.setAttribute('src', fr.getAttribute('src'));
+      }
+    }
   }
 
   function reloadLoadedFrames() {
-    document.querySelectorAll('.app-frame').forEach((fr) => {
-      if (fr.getAttribute('src')) {
-        try { fr.contentWindow.location.reload(); } catch (ignore) {
-          fr.setAttribute('src', fr.getAttribute('src'));
-        }
-      }
-    });
+    ['paircal', 'receipt', 'kakeibo', 'recipe'].forEach(reloadFrame);
   }
 
   function clearBulkyTestLocalStorage() {
@@ -200,8 +474,8 @@
         history.pushState({ hubGuard: 'stay' }, '');
         return;
       }
-      if (currentTab !== 'receipt') {
-        switchTab('receipt');
+      if (currentTab !== 'home') {
+        switchTab('home');
         history.pushState({ hubGuard: 'stay' }, '');
         return;
       }
@@ -209,6 +483,33 @@
       showToast('誤終了防止のため戻るボタンを無効にしています');
     });
   }
+
+  // 子iframeからの連携イベント受信（レシート解析・確定・破棄など）
+  window.addEventListener('message', (ev) => {
+    const msg = ev && ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'life-hub:receipt-batches-updated') {
+      updatePendingReceiptBadge(msg.count || 0);
+    } else if (msg.type === 'life-hub:receipt-committed') {
+      updatePendingReceiptBadge(msg.remainingCount || 0);
+      reloadFrame('kakeibo');
+      reloadFrame('recipe');
+      refreshHomeDashboard(true);
+      if (msg.summary) showToast(msg.summary);
+    } else if (msg.type === 'life-hub:receipt-saved-later') {
+      updatePendingReceiptBadge(msg.count || 1);
+      switchTab('home');
+      showToast('📥 一時保存しました。ホームの通知からいつでも確認できます');
+    } else if (msg.type === 'life-hub:receipt-ready') {
+      if (pendingOpenLatestOnReceiptLoad) {
+        pendingOpenLatestOnReceiptLoad = false;
+        const fr = document.getElementById('frame-receipt');
+        if (fr && fr.contentWindow) {
+          fr.contentWindow.postMessage({ type: 'life-hub:open-latest-pending' }, '*');
+        }
+      }
+    }
+  });
 
   function init() {
     setupBackGuard();
@@ -218,20 +519,37 @@
 
     const cfg = loadHubConfig();
     syncConfigToAllTestApps(cfg);
-    updateHeaderLabel(cfg);
+    updateGreeting(cfg);
+    maybeShowWelcomeSplash();
+    refreshHomeDashboard(true);
 
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.getElementById('hubReloadTabBtn').addEventListener('click', () => {
-      const fr = document.getElementById('frame-' + currentTab);
-      if (fr && fr.getAttribute('src')) {
-        try { fr.contentWindow.location.reload(); } catch (ignore) {}
-        showToast('現在のタブを再読込しました');
-      }
-    });
+    // ホーム画面のカード・ショートカット導線
+    const openRcptBtn = document.getElementById('dashOpenReceiptBtn');
+    if (openRcptBtn) {
+      openRcptBtn.addEventListener('click', () => switchTab('receipt', { openLatestPending: true }));
+    }
+    const calCard = document.getElementById('dashCalendarCard');
+    if (calCard) calCard.addEventListener('click', () => switchTab('paircal'));
+    const budCard = document.getElementById('dashBudgetCard');
+    if (budCard) budCard.addEventListener('click', () => switchTab('kakeibo'));
+    const goFridge = document.getElementById('dashGoFridgeBtn');
+    if (goFridge) goFridge.addEventListener('click', () => switchTab('recipe'));
+    const goRecipe = document.getElementById('dashGoRecipeBtn');
+    if (goRecipe) goRecipe.addEventListener('click', () => switchTab('recipe'));
 
+    const refreshDashBtn = document.getElementById('hubRefreshDashBtn');
+    if (refreshDashBtn) {
+      refreshDashBtn.addEventListener('click', async () => {
+        await refreshHomeDashboard(true);
+        showToast('ホームを最新化しました');
+      });
+    }
+
+    // 共通設定モーダル
     const modal = document.getElementById('hubSettingsModal');
     document.getElementById('hubSettingsBtn').addEventListener('click', () => {
       const cur = loadHubConfig();
@@ -251,11 +569,21 @@
         passcode: document.getElementById('hubPasscodeInput').value.trim() || DEFAULT_TEST_PASS
       };
       syncConfigToAllTestApps(next);
-      updateHeaderLabel(next);
       modal.hidden = true;
       reloadLoadedFrames();
-      showToast('テスト設定を全タブへ反映しました');
+      refreshHomeDashboard(true);
+      showToast('テスト設定を全機能へ反映しました');
     });
+
+    const reloadAllBtn = document.getElementById('hubReloadAllBtn');
+    if (reloadAllBtn) {
+      reloadAllBtn.addEventListener('click', () => {
+        reloadLoadedFrames();
+        refreshHomeDashboard(true);
+        modal.hidden = true;
+        showToast('全タブを再読み込みしました');
+      });
+    }
 
     const copyProdBtn = document.getElementById('hubCopyProdDataBtn');
     if (copyProdBtn) {
@@ -265,11 +593,9 @@
         copyProdBtn.textContent = '⏳ 本番データを安全にコピー中...';
         try {
           const copiedParts = [];
-
-          // 0. まず過去の大きなテスト用localStorageを掃除して空き容量を確保（本番キーは一切触らない）
           clearBulkyTestLocalStorage();
 
-          // 1. 本番スプレッドシート（食材マスタ・冷蔵庫在庫・レシピ拡張）→ テストDBへ複製（写真はドライブ直読なので不要）
+          // 1. 冷蔵庫在庫＆マスタ（テスト用スプレッドシートへ）
           const cur = loadHubConfig();
           try {
             const res = await fetch(cur.gasUrl, {
@@ -286,7 +612,7 @@
             }
           } catch (ignore) {}
 
-          // 2. 家計簿（KakeiFlow）→ 大容量の IndexedDB (TEST_KakeiFlowBackupDB) へ直接コピー（5MB制限エラーゼロ！）
+          // 2. 家計簿（IndexedDBへ直接コピー）
           let kStoreObj = null;
           for (const key of ['kakeiflow_store_data_permanent', 'kakeiflow_store_data_v6']) {
             const raw = localStorage.getItem(key);
@@ -312,7 +638,7 @@
             if (okIdb || okLs) copiedParts.push('家計簿（口座・履歴）');
           }
 
-          // 3. ペアカレ → IndexedDB (TEST_FutariCalDB / TEST_futarical_store_v1) へ直接コピー（写真は除外して軽量化）
+          // 3. ペアカレ（IndexedDBへ軽量コピー・写真は起動スプラッシュが本番IDBから直接表示）
           let pStoreObj = await readIdbKey('FutariCalDB', 'keyval', 'futarical_store_v1');
           if (!pStoreObj || !pStoreObj.version) {
             const rawP = localStorage.getItem('futarical_store_v1');
@@ -347,10 +673,11 @@
           syncConfigToAllTestApps(cur);
           modal.hidden = true;
           reloadLoadedFrames();
+          await refreshHomeDashboard(true);
           showToast(
             copiedParts.length > 0
               ? '✅ 本番からコピー完了: ' + copiedParts.join('・')
-              : '⚠️ この端末に本番データが見つかりませんでした（先に本番アプリを開いた端末で実行してください）'
+              : '⚠️ この端末に本番データが見つかりませんでした'
           );
         } catch (err) {
           showToast('コピーエラー: ' + err.message);
@@ -384,6 +711,7 @@
       syncConfigToAllTestApps(fresh);
       modal.hidden = true;
       reloadLoadedFrames();
+      refreshHomeDashboard(true);
       showToast('テスト用ローカルデータを初期化しました');
     });
   }
