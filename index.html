@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1E293B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="テスト統合" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <title>🧪 テスト統合アプリ（4機能オールインワン）</title>
+  <link rel="stylesheet" href="./styles.css?v=7.0.1" />
+</head>
+<body>
+  <header class="hub-bar">
+    <div class="hub-bar-left">
+      <span class="test-pill">🧪 TEST</span>
+      <span id="hubUserLabel" class="hub-user">未設定</span>
+      <span class="hub-ver">v7.0.1</span>
+    </div>
+    <div class="hub-bar-right">
+      <button id="hubReloadTabBtn" class="hub-btn" type="button" title="現在のタブを再読込">🔄</button>
+      <button id="hubSettingsBtn" class="hub-btn hub-btn-accent" type="button">⚙️ 共通設定</button>
+    </div>
+  </header>
+
+  <main class="hub-stage">
+    <iframe id="frame-receipt" class="app-frame active" src="./apps/receipt/index.html" title="レシートまとめ登録（テスト）"></iframe>
+    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html" title="家計簿 KakeiFlow（テスト）"></iframe>
+    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html" title="おいしかったレシピ帳（テスト）"></iframe>
+    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html" title="ペアカレ（テスト）"></iframe>
+  </main>
+
+  <nav class="hub-nav" aria-label="アプリ切替">
+    <button type="button" class="nav-tab active" data-tab="receipt">
+      <span class="nav-ico">🧾</span>
+      <span class="nav-lbl">レシート</span>
+    </button>
+    <button type="button" class="nav-tab" data-tab="kakeibo">
+      <span class="nav-ico">💰</span>
+      <span class="nav-lbl">家計簿</span>
+    </button>
+    <button type="button" class="nav-tab" data-tab="recipe">
+      <span class="nav-ico">🍳</span>
+      <span class="nav-lbl">レシピ</span>
+    </button>
+    <button type="button" class="nav-tab" data-tab="paircal">
+      <span class="nav-ico">📅</span>
+      <span class="nav-lbl">ペアカレ</span>
+    </button>
+  </nav>
+
+  <!-- 4アプリ共通テスト設定モーダル -->
+  <div id="hubSettingsModal" class="hub-modal-bg" hidden>
+    <div class="hub-modal">
+      <div class="hub-modal-head">
+        <h2>🧪 テスト共通設定（全アプリ一括反映）</h2>
+        <button id="hubCloseModalBtn" class="hub-close" type="button">✕</button>
+      </div>
+      <p class="hub-modal-note">
+        本番データとは完全に分離されたテスト環境です。ここで設定を保存すると、<strong>レシート・家計簿・レシピの3機能すべてに自動反映</strong>されます。
+      </p>
+      <div class="hub-field">
+        <label for="hubOwnerSelect">👤 利用者</label>
+        <select id="hubOwnerSelect">
+          <option value="yuto">ゆうと</option>
+          <option value="saya">さや</option>
+        </select>
+      </div>
+      <div class="hub-field">
+        <label for="hubGasUrlInput">テスト用GAS WebアプリURL</label>
+        <input id="hubGasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="hub-field">
+        <label for="hubPasscodeInput">テスト用合言葉（パスコード）</label>
+        <input id="hubPasscodeInput" type="text" placeholder="fridge2026" />
+      </div>
+      <div class="hub-modal-actions">
+        <button id="hubSaveSettingsBtn" class="hub-save-btn" type="button">✅ 保存して全タブに反映</button>
+        <button id="hubResetTestDataBtn" class="hub-danger-btn" type="button">🗑️ テスト用ローカルデータを初期化</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hubToast" class="hub-toast" hidden></div>
+  <script src="./app.js?v=7.0.1"></script>
+</body>
+</html>
