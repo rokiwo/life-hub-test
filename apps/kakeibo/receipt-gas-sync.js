@@ -12,7 +12,7 @@
   ];
 
   const DEFAULT_RECEIPT_HUB_GAS_URL =
-    'https://script.google.com/macros/s/AKfycbzfYYspQG0LhzXlICqpn4-CHUOtJBpO-95k53GMiHKZcr48U9NN6eIzi7mbDWBe1Lme3g/exec';
+    'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
 
   const KAKEIBO_CATEGORIES = [
     '食費',

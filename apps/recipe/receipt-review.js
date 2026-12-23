@@ -2,7 +2,7 @@
   'use strict';
 
   const SETTINGS_KEY = 'TEST_oishikattaFridge.settings.v1';
-  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbzfYYspQG0LhzXlICqpn4-CHUOtJBpO-95k53GMiHKZcr48U9NN6eIzi7mbDWBe1Lme3g/exec';
+  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
   const DEFAULT_PASSCODE = 'fridge2026';
   const FRIDGE_CATEGORIES = ['肉', '魚', '卵', '乳製品', '野菜', '加工品', '主食', '乾物', '調味料'];
 

@@ -2,7 +2,7 @@
   'use strict';
 
   const HUB_CFG_KEY = 'TEST_life_hub_config_v1';
-  const DEFAULT_TEST_GAS_URL = 'https://script.google.com/macros/s/AKfycbzfYYspQG0LhzXlICqpn4-CHUOtJBpO-95k53GMiHKZcr48U9NN6eIzi7mbDWBe1Lme3g/exec';
+  const DEFAULT_TEST_GAS_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
   const DEFAULT_TEST_PASS = 'fridge2026';
 
   let currentTab = 'receipt';

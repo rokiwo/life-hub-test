@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY_CFG = 'TEST_receipt_hub_v1_config';
-  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbzfYYspQG0LhzXlICqpn4-CHUOtJBpO-95k53GMiHKZcr48U9NN6eIzi7mbDWBe1Lme3g/exec';
+  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
   const MAX_IMAGES = 5;
 
   const KAKEIBO_CATEGORIES = [
