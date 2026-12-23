@@ -1,6 +1,6 @@
 // ==========================================================================
-// おいしかったレシピ帳 × 冷蔵庫 × レシート一括連携（All-in-One GAS）
-// 自動結合ファイル（gas/*.gs より生成）
+// おいしかったレシピ帳 × 冷蔵庫（本番 v7.1.0 完全版）
+// ペアカレ(@default+買い物リスト)統合同期 + レシート家計簿バッチ + レシピ食材照合強化
 // ==========================================================================
 
 /**
@@ -9,7 +9,7 @@
  * 役割: 定数定義・スクリプトプロパティ管理・初期セットアップ
  */
 
-const APP_VERSION = 'v7.0.1';
+const APP_VERSION = 'v7.1.0';
 const DAILY_AI_LIMIT = 15;
 
 // 既存「レシピ集」フォルダ（読み取り専用で参照）
@@ -1083,22 +1083,25 @@ function upsertRecipeExtension_(recipeId, kind, dataObj) {
  */
 
 /**
- * 対象のGoogle ToDoリストを取得（テスト時は未存在なら自動作成）
- * 本番切り替え時はスクリプトプロパティ TASK_LIST_ID または TASK_LIST_TITLE を変更するだけ
+ * ペアカレと同じデフォルトToDoリスト（@default）をメイン取得（なければ買い物リスト）
  */
 function getOrCreateTaskList_() {
+  try {
+    const defList = Tasks.Tasklists.get('@default');
+    if (defList && defList.id) {
+      return defList;
+    }
+  } catch (err) {
+    Logger.log('@default 取得フォールバック: ' + err.message);
+  }
+
   const props = PropertiesService.getScriptProperties();
   const cfg = getConfig_();
-
   if (cfg.taskListId) {
     try {
       const existing = Tasks.Tasklists.get(cfg.taskListId);
-      if (existing && existing.id) {
-        return existing;
-      }
-    } catch (err) {
-      Logger.log('指定TASK_LIST_IDを取得できないため名前で検索します: ' + err.message);
-    }
+      if (existing && existing.id) return existing;
+    } catch (err) {}
   }
 
   const resp = Tasks.Tasklists.list({ maxResults: 100 });
@@ -1113,6 +1116,39 @@ function getOrCreateTaskList_() {
   const created = Tasks.Tasklists.insert({ title: cfg.taskListTitle });
   props.setProperty(PROP_KEYS.TASK_LIST_ID, created.id);
   return created;
+}
+
+/**
+ * ペアカレと完全同期するため、@default と 買い物リスト の両方を走査対象にする
+ */
+function getTargetTaskLists_() {
+  const result = [];
+  const seen = {};
+  const addList = function (l) {
+    if (l && l.id && !seen[l.id]) {
+      seen[l.id] = true;
+      result.push(l);
+    }
+  };
+
+  addList(getOrCreateTaskList_());
+
+  const cfg = getConfig_();
+  if (cfg.taskListId && !seen[cfg.taskListId]) {
+    try {
+      addList(Tasks.Tasklists.get(cfg.taskListId));
+    } catch (err) {}
+  }
+  try {
+    const resp = Tasks.Tasklists.list({ maxResults: 100 });
+    const all = (resp && resp.items) ? resp.items : [];
+    for (let i = 0; i < all.length; i++) {
+      if (String(all[i].title || '').trim() === cfg.taskListTitle) {
+        addList(all[i]);
+      }
+    }
+  } catch (err) {}
+  return result;
 }
 
 const PAIRCAL_SHOPPING_TAG = '[PAIRCAL_SHOPPING:1]';
@@ -1147,54 +1183,74 @@ function buildShoppingTaskNotes_(rawNotes) {
 
 /**
  * ToDoタスク一覧を取得し、定番食材マスタと照合した情報を付与して返す
+ * ※ペアカレ（@default）と「買い物リスト」の両方を統合取得し、タスク消失を防ぐ
  */
 function listTasks_(includeCompleted, masterItems, options) {
-  const taskList = getOrCreateTaskList_();
+  const targetLists = getTargetTaskLists_();
+  const primaryList = targetLists[0] || getOrCreateTaskList_();
   const masters = masterItems || getMasterItems_();
   const opts = options || {};
-  const completedMinIso = (includeCompleted && !opts.allCompleted)
-    ? (opts.completedMinIso || new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString())
-    : null;
+  const completedCutoffMs = (includeCompleted && !opts.allCompleted)
+    ? (Date.now() - 7 * 24 * 60 * 60 * 1000)
+    : 0;
 
   const rawItems = [];
-  let pageToken = null;
-  for (let page = 0; page < 5; page++) {
-    const reqOpts = {
-      showCompleted: Boolean(includeCompleted),
-      showHidden: Boolean(includeCompleted),
-      maxResults: 100
-    };
-    if (completedMinIso) reqOpts.completedMin = completedMinIso;
-    if (pageToken) reqOpts.pageToken = pageToken;
-    const resp = Tasks.Tasks.list(taskList.id, reqOpts);
-    if (resp && Array.isArray(resp.items)) {
-      resp.items.forEach(function (it) { rawItems.push(it); });
-    }
-    pageToken = (resp && resp.nextPageToken) ? resp.nextPageToken : null;
-    if (!pageToken) break;
-  }
-  const items = rawItems
-    .filter(function (t) { return t && t.title && !t.deleted; })
-    .map(function (t) {
-      const cleanTitle = stripTaskActionSuffix_(t.title);
-      const matched = matchIngredientByText_(cleanTitle, masters) || matchIngredientByText_(t.title, masters);
-      return {
-        id: t.id,
-        title: String(t.title || '').trim(),
-        notes: String(t.notes || '').trim(),
-        status: t.status || 'needsAction',
-        completed: t.status === 'completed',
-        completedAt: t.completed || '',
-        updatedAt: t.updated || '',
-        ingredientId: matched ? matched.id : null,
-        standardName: matched ? matched.name : null,
-        category: matched ? matched.category : null
+  const seenTaskIds = {};
+
+  targetLists.forEach(function (tl) {
+    let pageToken = null;
+    for (let page = 0; page < 5; page++) {
+      const reqOpts = {
+        showCompleted: Boolean(includeCompleted),
+        showHidden: Boolean(includeCompleted),
+        maxResults: 100
       };
-    });
+      // ※completedMin を API へ渡すと未完了タスクが落ちるケースがあるためJS側でフィルタする
+      if (pageToken) reqOpts.pageToken = pageToken;
+      try {
+        const resp = Tasks.Tasks.list(tl.id, reqOpts);
+        if (resp && Array.isArray(resp.items)) {
+          resp.items.forEach(function (it) {
+            if (!it || !it.id || !it.title || it.deleted || seenTaskIds[it.id]) return;
+            if (it.status === 'completed' && completedCutoffMs) {
+              const compMs = it.completed ? Date.parse(it.completed) : 0;
+              if (compMs && compMs < completedCutoffMs) return;
+            }
+            seenTaskIds[it.id] = true;
+            it._listId = tl.id;
+            rawItems.push(it);
+          });
+        }
+        pageToken = (resp && resp.nextPageToken) ? resp.nextPageToken : null;
+        if (!pageToken) break;
+      } catch (err) {
+        Logger.log('タスク取得スキップ (' + tl.id + '): ' + err.message);
+        break;
+      }
+    }
+  });
+
+  const items = rawItems.map(function (t) {
+    const cleanTitle = stripTaskActionSuffix_(t.title);
+    const matched = matchIngredientByText_(cleanTitle, masters) || matchIngredientByText_(t.title, masters);
+    return {
+      id: t.id,
+      listId: t._listId || primaryList.id,
+      title: String(t.title || '').trim(),
+      notes: String(t.notes || '').trim(),
+      status: t.status || 'needsAction',
+      completed: t.status === 'completed',
+      completedAt: t.completed || '',
+      updatedAt: t.updated || '',
+      ingredientId: matched ? matched.id : null,
+      standardName: matched ? matched.name : null,
+      category: matched ? matched.category : null
+    };
+  });
 
   return {
-    taskListId: taskList.id,
-    taskListTitle: taskList.title,
+    taskListId: primaryList.id,
+    taskListTitle: primaryList.title || '買い物リスト',
     items: items
   };
 }
@@ -1258,11 +1314,18 @@ function addTaskIfNotExists_(title, notes) {
 /**
  * タスクを削除する（「もう買わない」操作用）
  */
-function deleteTask_(taskId) {
+function deleteTask_(taskId, listId) {
   if (!taskId) throw new Error('taskId が必要です。');
-  const taskList = getOrCreateTaskList_();
-  Tasks.Tasks.remove(taskList.id, taskId);
-  return { deleted: true, taskId: taskId };
+  const lists = listId ? [{ id: listId }] : getTargetTaskLists_();
+  for (let i = 0; i < lists.length; i++) {
+    try {
+      Tasks.Tasks.remove(lists[i].id, taskId);
+      return { deleted: true, taskId: taskId, listId: lists[i].id };
+    } catch (err) {
+      // 次のリストを試す
+    }
+  }
+  throw new Error('指定タスクが見つかりませんでした: ' + taskId);
 }
 
 /**
@@ -1333,23 +1396,27 @@ function addMultipleTasksIfNotExists_(titles, notes) {
 /**
  * 指定タスクを完了にし、定番食材なら冷蔵庫在庫を自動で「あり」にする
  */
-function completeTaskAndSyncStock_(taskId, fallbackTitle) {
-  const taskList = getOrCreateTaskList_();
+function completeTaskAndSyncStock_(taskId, fallbackTitle, listId) {
+  const lists = listId ? [{ id: listId }] : getTargetTaskLists_();
   let title = String(fallbackTitle || '').trim();
   let completedAt = nowIso_();
 
   if (taskId) {
-    const current = Tasks.Tasks.get(taskList.id, taskId);
-    title = String((current && current.title) || title).trim();
-    const patched = Tasks.Tasks.patch(
-      {
-        status: 'completed',
-        completed: completedAt
-      },
-      taskList.id,
-      taskId
-    );
-    completedAt = (patched && patched.completed) ? patched.completed : completedAt;
+    for (let i = 0; i < lists.length; i++) {
+      try {
+        const current = Tasks.Tasks.get(lists[i].id, taskId);
+        title = String((current && current.title) || title).trim();
+        const patched = Tasks.Tasks.patch(
+          { status: 'completed', completed: completedAt },
+          lists[i].id,
+          taskId
+        );
+        completedAt = (patched && patched.completed) ? patched.completed : completedAt;
+        break;
+      } catch (err) {
+        // 次のリストを試す
+      }
+    }
   }
 
   const matched = matchIngredientByText_(stripTaskActionSuffix_(title)) || matchIngredientByText_(title);
@@ -1379,7 +1446,7 @@ function bulkCompleteTasksAndSyncStock_(items) {
   if (list.length === 0) {
     return { completedCount: 0, stockUpdated: [] };
   }
-  const taskList = getOrCreateTaskList_();
+  const targetLists = getTargetTaskLists_();
   const masters = getMasterItems_();
   const now = nowIso_();
   const stockUpdates = [];
@@ -1387,18 +1454,23 @@ function bulkCompleteTasksAndSyncStock_(items) {
 
   list.forEach(function (entry) {
     const taskId = String((entry && entry.taskId) || '').trim();
+    const entryListId = String((entry && entry.listId) || '').trim();
     let title = String((entry && entry.title) || '').trim();
     if (taskId) {
-      try {
-        const patched = Tasks.Tasks.patch(
-          { status: 'completed', completed: now },
-          taskList.id,
-          taskId
-        );
-        if (!title && patched && patched.title) title = patched.title;
-        completedIds.push(taskId);
-      } catch (err) {
-        Logger.log('一括完了スキップ (' + taskId + '): ' + err.message);
+      const tryLists = entryListId ? [{ id: entryListId }].concat(targetLists) : targetLists;
+      for (let i = 0; i < tryLists.length; i++) {
+        try {
+          const patched = Tasks.Tasks.patch(
+            { status: 'completed', completed: now },
+            tryLists[i].id,
+            taskId
+          );
+          if (!title && patched && patched.title) title = patched.title;
+          completedIds.push(taskId);
+          break;
+        } catch (err) {
+          // 次のリストを試す
+        }
       }
     }
     if (title) {
@@ -1424,23 +1496,26 @@ function bulkCompleteTasksAndSyncStock_(items) {
 /**
  * 完了済みタスクを未完了に戻す（誤タップ取り消し用）
  */
-function reopenTask_(taskId) {
+function reopenTask_(taskId, listId) {
   if (!taskId) throw new Error('taskId が必要です。');
-  const taskList = getOrCreateTaskList_();
-  const patched = Tasks.Tasks.patch(
-    {
-      status: 'needsAction',
-      completed: null
-    },
-    taskList.id,
-    taskId
-  );
-  return {
-    taskId: patched.id,
-    title: patched.title,
-    completed: false,
-    status: patched.status
-  };
+  const lists = listId ? [{ id: listId }] : getTargetTaskLists_();
+  for (let i = 0; i < lists.length; i++) {
+    try {
+      const patched = Tasks.Tasks.patch(
+        { status: 'needsAction', completed: null },
+        lists[i].id,
+        taskId
+      );
+      return {
+        taskId: patched.id,
+        listId: lists[i].id,
+        title: patched.title,
+        completed: false,
+        status: patched.status
+      };
+    } catch (err) {}
+  }
+  throw new Error('指定タスクが見つかりませんでした: ' + taskId);
 }
 
 /**
@@ -1594,7 +1669,7 @@ function completeMatchingTasks_(ingredientIds, names) {
     const hitByName = nameNormSet[normalizeText_(stripTaskActionSuffix_(t.title))];
     if (hitById || hitByName) {
       try {
-        Tasks.Tasks.patch({ status: 'completed', completed: now }, taskData.taskListId, t.id);
+        Tasks.Tasks.patch({ status: 'completed', completed: now }, t.listId || taskData.taskListId, t.id);
         completedTitles.push(t.title);
       } catch (err) {
         Logger.log('タスク自動完了スキップ (' + t.title + '): ' + err.message);
@@ -4145,7 +4220,7 @@ function handlePostAction_(body) {
 
   // 4. ToDoタスク完了 → 該当定番食材を自動で「あり」に更新
   if (action === 'completeTask') {
-    const completeRes = completeTaskAndSyncStock_(body.taskId || '', body.title || '');
+    const completeRes = completeTaskAndSyncStock_(body.taskId || '', body.title || '', body.listId || '');
     return {
       status: 'ok',
       version: APP_VERSION,
@@ -4165,7 +4240,7 @@ function handlePostAction_(body) {
 
   // 5. 完了済みタスクを未完了に戻す（誤タップ復元用）
   if (action === 'reopenTask') {
-    const reopenRes = reopenTask_(body.taskId || '');
+    const reopenRes = reopenTask_(body.taskId || '', body.listId || '');
     return {
       status: 'ok',
       version: APP_VERSION,
@@ -4175,7 +4250,7 @@ function handlePostAction_(body) {
 
   // 5b. タスク削除（「買わない」操作用）
   if (action === 'deleteTask') {
-    const delRes = deleteTask_(body.taskId || '');
+    const delRes = deleteTask_(body.taskId || '', body.listId || '');
     return {
       status: 'ok',
       version: APP_VERSION,
