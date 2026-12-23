@@ -9,7 +9,7 @@
  * 役割: 定数定義・スクリプトプロパティ管理・初期セットアップ
  */
 
-const APP_VERSION = 'v7.1.1';
+const APP_VERSION = 'v7.1.2';
 const DAILY_AI_LIMIT = 15;
 
 // 既存「レシピ集」フォルダ（読み取り専用で参照）
@@ -4617,6 +4617,16 @@ function handlePostAction_(body) {
     };
   }
 
+  // 13. 【テスト環境専用】本番スプレッドシート（読取専用）から食材マスタ・冷蔵庫在庫・レシピ拡張をテストDBへ複製
+  if (action === 'cloneProdSheetsToTest') {
+    const res = cloneProdSheetsToTest_(body.prodSpreadsheetId || '15TAZLdoeZhz1nVBziJfqAuNvrqr2KOMcRbnhrkODLsg');
+    return {
+      status: 'ok',
+      version: APP_VERSION,
+      result: res
+    };
+  }
+
   throw new Error('未対応の POST action です: ' + action);
 }
 
@@ -4710,4 +4720,47 @@ function runPhase1SmokeTest() {
   Logger.log('完了同期結果: ' + JSON.stringify(comp));
 
   Logger.log('=== Phase 1 スモークテスト完了 ===');
+}
+
+
+/**
+ * 【テスト環境専用・本番読取専用】本番スプレッドシートの食材マスタ・冷蔵庫在庫・レシピ拡張をテスト用DBへ安全に複製する
+ */
+function cloneProdSheetsToTest_(prodId) {
+  const srcId = String(prodId || '15TAZLdoeZhz1nVBziJfqAuNvrqr2KOMcRbnhrkODLsg').trim();
+  const testSs = getOrCreateSpreadsheet_();
+  if (testSs.getId() === srcId) {
+    throw new Error('安全ガード：テスト先と本番スプレッドシートが同一のため中止しました。');
+  }
+  const prodSs = SpreadsheetApp.openById(srcId);
+  ensureMasterAndInventoryInitialized_(testSs);
+  ensureRecipeExtSheet_(testSs);
+
+  const targets = [SHEET_NAMES.MASTER, SHEET_NAMES.INVENTORY, SHEET_NAMES.RECIPE_EXT];
+  const counts = {};
+
+  targets.forEach(function (sheetName) {
+    const srcSheet = prodSs.getSheetByName(sheetName);
+    const dstSheet = testSs.getSheetByName(sheetName);
+    if (!srcSheet || !dstSheet) {
+      counts[sheetName] = 0;
+      return;
+    }
+    const lastRow = srcSheet.getLastRow();
+    const lastCol = srcSheet.getLastColumn();
+    if (dstSheet.getLastRow() > 1) {
+      dstSheet.deleteRows(2, dstSheet.getLastRow() - 1);
+    }
+    if (lastRow >= 2 && lastCol >= 1) {
+      const vals = srcSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+      dstSheet.getRange(2, 1, vals.length, lastCol).setValues(vals);
+      counts[sheetName] = vals.length;
+    } else {
+      counts[sheetName] = 0;
+    }
+  });
+
+  SpreadsheetApp.flush();
+  invalidateRequestMasterCache_();
+  return { copied: counts, testSpreadsheetName: testSs.getName() };
 }

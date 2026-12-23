@@ -86,6 +86,51 @@
     });
   }
 
+  function cloneIndexedDbStore(srcDbName, dstDbName, storeName) {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') { resolve(false); return; }
+      const reqSrc = indexedDB.open(srcDbName, 1);
+      reqSrc.onerror = () => resolve(false);
+      reqSrc.onsuccess = () => {
+        const srcDb = reqSrc.result;
+        if (!srcDb.objectStoreNames.contains(storeName)) {
+          srcDb.close();
+          resolve(false);
+          return;
+        }
+        const tx = srcDb.transaction(storeName, 'readonly');
+        const st = tx.objectStore(storeName);
+        const entries = [];
+        const curReq = st.openCursor();
+        curReq.onerror = () => { srcDb.close(); resolve(false); };
+        curReq.onsuccess = (ev) => {
+          const cursor = ev.target.result;
+          if (cursor) {
+            entries.push({ key: cursor.key, value: cursor.value });
+            cursor.continue();
+          } else {
+            srcDb.close();
+            if (entries.length === 0) { resolve(false); return; }
+            const reqDst = indexedDB.open(dstDbName, 1);
+            reqDst.onupgradeneeded = () => {
+              const d = reqDst.result;
+              if (!d.objectStoreNames.contains(storeName)) d.createObjectStore(storeName);
+            };
+            reqDst.onerror = () => resolve(false);
+            reqDst.onsuccess = () => {
+              const dstDb = reqDst.result;
+              const wtx = dstDb.transaction(storeName, 'readwrite');
+              const wst = wtx.objectStore(storeName);
+              entries.forEach((e) => { wst.put(e.value, e.key); });
+              wtx.oncomplete = () => { dstDb.close(); resolve(true); };
+              wtx.onerror = () => { dstDb.close(); resolve(false); };
+            };
+          }
+        };
+      };
+    });
+  }
+
   function reloadLoadedFrames() {
     document.querySelectorAll('.app-frame').forEach((fr) => {
       if (fr.getAttribute('src')) {
@@ -164,6 +209,87 @@
       reloadLoadedFrames();
       showToast('テスト設定を全タブへ反映しました');
     });
+
+    const copyProdBtn = document.getElementById('hubCopyProdDataBtn');
+    if (copyProdBtn) {
+      copyProdBtn.addEventListener('click', async () => {
+        copyProdBtn.disabled = true;
+        const origLabel = copyProdBtn.textContent;
+        copyProdBtn.textContent = '⏳ 本番データを安全にコピー中...';
+        try {
+          const copiedParts = [];
+
+          // 1. 家計簿（KakeiFlow）本番 localStorage → TEST_ へ複製（本番は読み取りのみ）
+          let kCopied = false;
+          ['permanent', 'v6'].forEach((suffix) => {
+            const v = localStorage.getItem('kakeiflow_store_data_' + suffix);
+            if (v) {
+              localStorage.setItem('TEST_kakeiflow_store_data_' + suffix, v);
+              kCopied = true;
+            }
+          });
+          if (kCopied) copiedParts.push('家計簿');
+
+          // 2. ペアカレ本番 localStorage ＋ IndexedDB(FutariCalDB) → TEST_ へ複製（本番は読み取りのみ）
+          let pCopied = false;
+          [
+            'futarical_store_v1',
+            'futarical_active_partner_v1',
+            'futarical_shared_keyword_v1',
+            'futarical_custom_keyword_def_v1',
+            'paircal_welcome_photo_dedicated_v1'
+          ].forEach((k) => {
+            const v = localStorage.getItem(k);
+            if (v) {
+              localStorage.setItem('TEST_' + k, v);
+              pCopied = true;
+            }
+          });
+          try {
+            const idbCopied = await cloneIndexedDbStore('FutariCalDB', 'TEST_FutariCalDB', 'keyval');
+            if (idbCopied) pCopied = true;
+          } catch (ignore) {}
+          if (pCopied) copiedParts.push('ペアカレ');
+
+          // 3. レシピ帳ローカルキャッシュ複製
+          const rCache = localStorage.getItem('oishikattaFridge.cache.v1');
+          if (rCache) {
+            localStorage.setItem('TEST_oishikattaFridge.cache.v1', rCache);
+          }
+
+          // 4. 本番スプレッドシート（食材マスタ・冷蔵庫在庫・レシピ拡張）→ テスト用スプレッドシートへ複製
+          const cur = loadHubConfig();
+          try {
+            const res = await fetch(cur.gasUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'cloneProdSheetsToTest',
+                passcode: cur.passcode
+              })
+            });
+            const data = await res.json();
+            if (data && data.status === 'ok') {
+              copiedParts.push('冷蔵庫在庫＆マスタ');
+            }
+          } catch (ignore) {}
+
+          syncConfigToAllTestApps(cur);
+          modal.hidden = true;
+          reloadLoadedFrames();
+          showToast(
+            copiedParts.length > 0
+              ? '✅ 本番からコピー完了: ' + copiedParts.join('・')
+              : '⚠️ この端末に本番データが見つかりませんでした（先に本番アプリを開いた端末で実行してください）'
+          );
+        } catch (err) {
+          showToast('コピーエラー: ' + err.message);
+        } finally {
+          copyProdBtn.disabled = false;
+          copyProdBtn.textContent = origLabel;
+        }
+      });
+    }
 
     const resetBtn = document.getElementById('hubResetTestDataBtn');
     resetBtn.addEventListener('click', () => {

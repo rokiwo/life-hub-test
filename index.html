@@ -10,14 +10,14 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <title>🧪 テスト統合アプリ（4機能オールインワン）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.1.1" />
+  <link rel="stylesheet" href="./styles.css?v=7.1.2" />
 </head>
 <body>
   <header class="hub-bar">
     <div class="hub-bar-left">
       <span class="test-pill">🧪 TEST</span>
       <span id="hubUserLabel" class="hub-user">未設定</span>
-      <span class="hub-ver">v7.1.1</span>
+      <span class="hub-ver">v7.1.2</span>
     </div>
     <div class="hub-bar-right">
       <button id="hubReloadTabBtn" class="hub-btn" type="button" title="現在のタブを再読込">🔄</button>
@@ -78,12 +78,13 @@
       </div>
       <div class="hub-modal-actions">
         <button id="hubSaveSettingsBtn" class="hub-save-btn" type="button">✅ 保存して全タブに反映</button>
+        <button id="hubCopyProdDataBtn" class="hub-save-btn" type="button" style="background:#059669;">📥 本番アプリのデータをテストへコピー（本番は無傷）</button>
         <button id="hubResetTestDataBtn" class="hub-danger-btn" type="button">🗑️ テスト用ローカルデータを初期化</button>
       </div>
     </div>
   </div>
 
   <div id="hubToast" class="hub-toast" hidden></div>
-  <script src="./app.js?v=7.1.1"></script>
+  <script src="./app.js?v=7.1.2"></script>
 </body>
 </html>
