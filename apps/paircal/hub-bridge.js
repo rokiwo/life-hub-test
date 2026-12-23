@@ -18,9 +18,19 @@
       overflow: hidden !important;
     }
 
-    /* 2. 下部余白を詰めて6週目までフル表示（シフト展開中は中央FABと干渉しないよう下余白を確保） */
+    /* 2. 余白の最適化（きわきわ感の解消＆6週目フル表示＆シフト展開時のFAB干渉防止） */
+    header.pc-header-glass {
+      padding-top: 8px !important;
+      padding-left: 6px !important;
+      padding-right: 6px !important;
+    }
+    main > div {
+      padding-left: 6px !important;
+      padding-right: 6px !important;
+      padding-top: 6px !important;
+    }
     main .pb-20 {
-      padding-bottom: 24px !important;
+      padding-bottom: 26px !important;
     }
     div.fixed.bottom-0.z-40.pc-dock-pill {
       padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;

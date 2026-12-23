@@ -10,10 +10,10 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <title>ふたりライフ（統合テスト版）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.3.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.4.0" />
 </head>
 <body>
-  <!-- アプリ起動時スプラッシュ（写真＋今日の予定・シフト表示） -->
+  <!-- アプリ起動時スプラッシュ（写真＋コメント＋今日の予定・シフト表示） -->
   <div id="hubSplash" class="hub-splash" hidden>
     <img id="hubSplashImg" class="hub-splash-img" alt="" hidden />
     <div class="hub-splash-scrim"></div>
@@ -34,45 +34,50 @@
     </div>
   </div>
 
-  <!-- メインステージ（ホーム画面 ＋ 4アプリ全画面切替） -->
+  <!-- メインステージ（iPhoneセーフエリア下に配置・ホーム画面 ＋ 4アプリ全画面切替） -->
   <main class="hub-stage">
-    <!-- ホーム画面（今日 ／ タスク ／ 統一買い物リスト） -->
+    <!-- ホーム画面（今日 ／ 自分のタスク ／ ペアカレ共有買い物リスト） -->
     <section id="homeDashboard" class="home-dash active" aria-label="ホーム">
-      <div class="home-inner">
-        <header class="home-header">
-          <div class="home-greeting-block">
-            <div id="homeGreeting" class="home-greeting">おはようございます</div>
-            <div id="homeUserName" class="home-username">ゆうと 👋</div>
-          </div>
-          <div class="home-header-actions">
-            <span class="ver-pill" title="テスト環境">v7.3.0</span>
-            <button id="hubManualBtn" class="icon-circle-btn" type="button" title="使い方・説明書" aria-label="使い方・説明書">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            </button>
-            <button id="hubRefreshDashBtn" class="icon-circle-btn" type="button" title="最新化" aria-label="最新化">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-            </button>
-            <button id="hubSettingsBtn" class="icon-circle-btn" type="button" title="統合設定" aria-label="統合設定">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            </button>
-          </div>
-        </header>
+      <!-- 固定ヘッダー（スクロールしても今日・タスク・買い物が常に上部に固定） -->
+      <div class="home-sticky-top">
+        <div class="home-sticky-inner">
+          <header class="home-header">
+            <div class="home-greeting-block">
+              <div id="homeGreeting" class="home-greeting">おはようございます</div>
+              <div id="homeUserName" class="home-username">ゆうと 👋</div>
+            </div>
+            <div class="home-header-actions">
+              <span class="ver-pill" title="テスト環境">v7.4.0</span>
+              <button id="hubManualBtn" class="icon-circle-btn" type="button" title="使い方・説明書" aria-label="使い方・説明書">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </button>
+              <button id="hubRefreshDashBtn" class="icon-circle-btn" type="button" title="最新化" aria-label="最新化">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+              <button id="hubSettingsBtn" class="icon-circle-btn" type="button" title="統合設定" aria-label="統合設定">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
+            </div>
+          </header>
 
-        <!-- ホーム内サブ切替（今日 ／ タスク ／ 買い物） -->
-        <div class="home-seg" role="tablist" aria-label="ホーム表示切替">
-          <button type="button" class="home-seg-btn active" data-home-sub="today" role="tab" aria-selected="true">
-            <span>今日</span>
-          </button>
-          <button type="button" class="home-seg-btn" data-home-sub="tasks" role="tab" aria-selected="false">
-            <span>タスク</span>
-            <span id="homeTasksCountBadge" class="home-seg-badge" hidden>0</span>
-          </button>
-          <button type="button" class="home-seg-btn" data-home-sub="shopping" role="tab" aria-selected="false">
-            <span>買い物</span>
-            <span id="homeShopCountBadge" class="home-seg-badge" hidden>0</span>
-          </button>
+          <!-- ホーム内サブ切替（今日 ／ タスク ／ 買い物） -->
+          <div class="home-seg" role="tablist" aria-label="ホーム表示切替">
+            <button type="button" class="home-seg-btn active" data-home-sub="today" role="tab" aria-selected="true">
+              <span>今日</span>
+            </button>
+            <button type="button" class="home-seg-btn" data-home-sub="tasks" role="tab" aria-selected="false">
+              <span>タスク</span>
+              <span id="homeTasksCountBadge" class="home-seg-badge" hidden>0</span>
+            </button>
+            <button type="button" class="home-seg-btn" data-home-sub="shopping" role="tab" aria-selected="false">
+              <span>買い物</span>
+              <span id="homeShopCountBadge" class="home-seg-badge" hidden>0</span>
+            </button>
+          </div>
         </div>
+      </div>
 
+      <div class="home-inner">
         <!-- サブビュー1：今日（ダッシュボード） -->
         <div id="homeSubToday" class="home-sub-panel active">
           <!-- 1. 未確認レシート通知カード -->
@@ -87,7 +92,7 @@
             <button id="dashOpenReceiptBtn" class="dash-alert-cta" type="button">確認する</button>
           </div>
 
-          <!-- 2. 今日の予定・シフトカード（ペアカレ起動時の今日の予定をここに集約） -->
+          <!-- 2. 今日の予定・シフトカード -->
           <div id="dashCalendarCard" class="dash-card">
             <div class="dash-card-head">
               <h2 class="dash-card-title">📅 今日の予定・シフト</h2>
@@ -104,10 +109,10 @@
             </div>
           </div>
 
-          <!-- 3. 統一買い物リスト プレビューカード -->
+          <!-- 3. 買い物リスト（ペアカレ共有）プレビューカード -->
           <div id="dashShoppingCard" class="dash-card dash-card-tap" role="button" tabindex="0">
             <div class="dash-card-head">
-              <h2 class="dash-card-title">🛒 買い物リスト（統一）</h2>
+              <h2 class="dash-card-title">🛒 買い物リスト（ふたり共有）</h2>
               <span id="dashShopMeta" class="dash-card-meta">確認中...</span>
             </div>
             <div id="dashTodayShopping" class="dash-shopping-line">買い物リストを確認中...</div>
@@ -157,25 +162,27 @@
           </div>
 
           <div class="home-footer-note">
-            <span>🧪 テスト統合環境 v7.3.0（本番データは完全保護）</span>
+            <span>🧪 テスト統合環境 v7.4.0（本番データは完全保護）</span>
           </div>
         </div>
 
-        <!-- サブビュー2：タスク（2人のやること一覧） -->
+        <!-- サブビュー2：自分のタスク（パートナーの個人ToDoは非表示） -->
         <div id="homeSubTasks" class="home-sub-panel" hidden>
           <div class="dash-card">
             <div class="dash-card-head">
-              <h2 class="dash-card-title">✅ タスク一覧</h2>
+              <h2 class="dash-card-title" id="homeTaskHeading">✅ 自分のタスク</h2>
               <button id="openPaircalTaskCalBtn" class="dash-link-btn" type="button">カレンダーで詳しく ›</button>
             </div>
             <form id="homeTaskAddForm" class="hub-quick-form">
-              <input id="homeTaskInput" type="text" class="hub-quick-input" placeholder="やることを追加（例：ゴミ出し、振り込み）" autocomplete="off" />
-              <select id="homeTaskScopeSelect" class="hub-quick-select" aria-label="公開範囲">
-                <option value="shared">ふたり</option>
-                <option value="private">自分だけ</option>
-              </select>
+              <input id="homeTaskInput" type="text" class="hub-quick-input" placeholder="自分のやることを追加（相手には非表示）" autocomplete="off" />
               <button type="submit" class="hub-quick-submit">追加</button>
             </form>
+            <details class="hub-mini-acc" style="margin-bottom:10px;">
+              <summary>個人タスクの非共有ルールについて</summary>
+              <p class="hub-acc-text">
+                Google ToDo連携やここから登録した個人タスクは<strong>現在の利用者（ゆうと／さや）のものだけ表示</strong>され、パートナー側の個人タスクは表示されません。ふたりで共有したい買い物項目は「買い物」タブへ登録してください。
+              </p>
+            </details>
             <div id="homeTaskActiveList" class="hub-check-list"></div>
             <details class="hub-mini-acc" id="homeTaskDoneAcc">
               <summary id="homeTaskDoneSummary">完了済み（0件）</summary>
@@ -184,21 +191,21 @@
           </div>
         </div>
 
-        <!-- サブビュー3：統一買い物リスト（レシピ/Google ToDo ＋ ペアカレ統合） -->
+        <!-- サブビュー3：買い物リスト（ペアカレに一本化・ふたり共有） -->
         <div id="homeSubShopping" class="home-sub-panel" hidden>
           <div class="dash-card">
             <div class="dash-card-head">
-              <h2 class="dash-card-title">🛒 統一買い物リスト</h2>
-              <button id="homeShopOpenRecipeBtn" class="dash-link-btn" type="button">レシピ側で開く ›</button>
+              <h2 class="dash-card-title">🛒 買い物リスト（ふたり共有）</h2>
+              <button id="homeShopOpenPaircalBtn" class="dash-link-btn" type="button">ペアカレで詳しく ›</button>
             </div>
             <form id="homeShopAddForm" class="hub-quick-form">
               <input id="homeShopInput" type="text" class="hub-quick-input" placeholder="買うものを追加（例：卵、牛乳、玉ねぎ）" autocomplete="off" />
               <button type="submit" class="hub-quick-submit">追加</button>
             </form>
             <details class="hub-mini-acc" style="margin-bottom:10px;">
-              <summary>買い物リストの仕組み・自動連携について</summary>
+              <summary>買い物リストの仕組みについて</summary>
               <p class="hub-acc-text">
-                レシピ帳（Google ToDo連携）とペアカレの買い物項目を<strong>1つのリストに統合表示</strong>しています。チェックすると完了になり、定番食材は冷蔵庫在庫へ自動反映されます。買い物が終わったら下のボタンからレシートを読み取ると家計簿まで一括反映されます。
+                <strong>ペアカレの買い物リストに一本化</strong>しています。ゆうと・さやの両方に共有表示され、レシピの不足食材追加からもここへ入ります。買い物が終わったら下のボタンからレシートを読み取ると家計簿・在庫へ一括反映されます。
               </p>
             </details>
             <div id="homeShopActiveList" class="hub-check-list"></div>
@@ -215,11 +222,11 @@
       </div>
     </section>
 
-    <!-- 4つの機能ビュー（iframe・二重バーなし・シームレス全画面） -->
-    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.3.0" title="ペアカレ"></iframe>
-    <iframe id="frame-receipt" class="app-frame" data-src="./apps/receipt/index.html?v=7.3.0" title="レシート読取"></iframe>
-    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.3.0" title="家計簿"></iframe>
-    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.3.0" title="レシピ・冷蔵庫"></iframe>
+    <!-- 4つの機能ビュー（iframe・二重バーなし・セーフエリア対応） -->
+    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.4.0" title="ペアカレ"></iframe>
+    <iframe id="frame-receipt" class="app-frame" data-src="./apps/receipt/index.html?v=7.4.0" title="レシート読取"></iframe>
+    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.4.0" title="家計簿"></iframe>
+    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.4.0" title="レシピ・冷蔵庫"></iframe>
   </main>
 
   <!-- 統一1段ボトムナビ（線画SVG統一 ＋ 中央コンテキスト連動FAB・長押しクイックメニュー） -->
@@ -284,7 +291,7 @@
   <div id="hubSettingsModal" class="hub-modal-bg" hidden>
     <div class="hub-modal hub-modal-tall" role="dialog" aria-modal="true" aria-label="統合設定">
       <div class="hub-modal-head">
-        <h2>⚙️ 統合設定（v7.3.0）</h2>
+        <h2>⚙️ 統合設定（v7.4.0）</h2>
         <button id="hubCloseModalBtn" class="hub-close" type="button" aria-label="閉じる">✕</button>
       </div>
 
@@ -297,9 +304,9 @@
         <span class="hub-chev">›</span>
       </button>
 
-      <!-- 1. 共通・起動・見た目設定 -->
+      <!-- 1. 共通・起動時表示（写真・コメント編集含む）・テーマ設定 -->
       <details class="hub-acc" open>
-        <summary>👤 共通・起動時表示・テーマ設定</summary>
+        <summary>👤 共通・起動時表示（写真・コメント）・テーマ</summary>
         <div class="hub-acc-body">
           <div class="hub-field">
             <label for="hubOwnerSelect">利用者（自分）</label>
@@ -319,34 +326,53 @@
             </select>
           </div>
 
-          <div class="hub-toggle-row">
-            <label for="hubSplashEnabledToggle">
-              <strong>起動時画面（スプラッシュ）を表示</strong>
-              <small>起動直後に写真や挨拶を表示</small>
-            </label>
-            <input id="hubSplashEnabledToggle" type="checkbox" class="hub-switch" checked />
+          <div class="hub-sub-box">
+            <div class="hub-sub-box-title">🌅 起動時表示の設定（写真・コメント・今日の予定）</div>
+
+            <div class="hub-toggle-row">
+              <label for="hubSplashEnabledToggle">
+                <strong>起動時画面（スプラッシュ）を表示</strong>
+                <small>起動直後に写真やコメントを表示</small>
+              </label>
+              <input id="hubSplashEnabledToggle" type="checkbox" class="hub-switch" checked />
+            </div>
+
+            <div class="hub-toggle-row">
+              <label for="hubSplashTodayToggle">
+                <strong>起動時に「今日の予定・シフト」も表示</strong>
+                <small>起動画面とホーム両方で今日を確認</small>
+              </label>
+              <input id="hubSplashTodayToggle" type="checkbox" class="hub-switch" checked />
+            </div>
+
+            <div class="hub-field">
+              <label for="hubSplashDurationSelect">起動画面の自動閉じ時間</label>
+              <select id="hubSplashDurationSelect">
+                <option value="2500">2.5秒（サクッと）</option>
+                <option value="4000">4.0秒（ゆっくり見る）</option>
+                <option value="0">手動タップまで表示したまま</option>
+              </select>
+            </div>
+
+            <div class="hub-field">
+              <label for="hubSplashMsgInput">起動時コメント（メッセージ）</label>
+              <input id="hubSplashMsgInput" type="text" maxlength="60" placeholder="今日も一日お疲れ様💕" />
+            </div>
+
+            <div class="hub-field">
+              <label>起動時のお気に入り写真（複数登録でランダム表示）</label>
+              <input id="hubSplashPhotoInput" type="file" accept="image/*" multiple hidden />
+              <div id="hubSplashPhotoGrid" class="hub-photo-grid"></div>
+              <div class="hub-photo-btn-row">
+                <button id="hubAddSplashPhotoBtn" type="button" class="hub-soft-btn" style="flex:1;">📷 写真を追加（複数OK）</button>
+                <button id="hubClearSplashPhotosBtn" type="button" class="hub-danger-btn" style="flex:0 0 auto;padding:10px 12px;">全削除</button>
+              </div>
+            </div>
+
+            <button id="hubPreviewSplashBtn" class="hub-soft-btn" type="button" style="width:100%;">👀 起動時画面をプレビュー</button>
           </div>
 
-          <div class="hub-toggle-row">
-            <label for="hubSplashTodayToggle">
-              <strong>起動時に「今日の予定・シフト」も表示</strong>
-              <small>起動画面とホーム両方で今日を確認</small>
-            </label>
-            <input id="hubSplashTodayToggle" type="checkbox" class="hub-switch" checked />
-          </div>
-
-          <div class="hub-field">
-            <label for="hubSplashDurationSelect">起動画面の自動閉じ時間</label>
-            <select id="hubSplashDurationSelect">
-              <option value="2500">2.5秒（サクッと）</option>
-              <option value="4000">4.0秒（ゆっくり見る）</option>
-              <option value="0">手動タップまで表示したまま</option>
-            </select>
-          </div>
-
-          <button id="hubPreviewSplashBtn" class="hub-soft-btn" type="button" style="width:100%;margin-bottom:10px;">👀 起動時画面をプレビュー</button>
-
-          <details class="hub-mini-acc">
+          <details class="hub-mini-acc" style="margin-top:10px;">
             <summary>🔌 テスト用GAS接続設定（詳細）</summary>
             <p class="hub-acc-text">本番データとは完全に分離されたテスト環境です。保存するとレシート・家計簿・レシピすべてに自動反映されます。</p>
             <div class="hub-field">
@@ -359,7 +385,7 @@
             </div>
           </details>
 
-          <button id="hubSaveSettingsBtn" class="hub-save-btn" type="button" style="width:100%;margin-top:10px;">✅ 共通設定を保存して全タブに反映</button>
+          <button id="hubSaveSettingsBtn" class="hub-save-btn" type="button" style="width:100%;margin-top:10px;">✅ 共通・起動時設定を保存して反映</button>
         </div>
       </details>
 
@@ -369,7 +395,7 @@
         <div class="hub-acc-body">
           <details class="hub-mini-acc">
             <summary>カレンダー設定で変更できる内容</summary>
-            <p class="hub-acc-text">2人の名前・アイコン・共有合言葉・勤務シフトスタンプ・予定カテゴリ・着せ替え・お気に入り写真・残業/休一致確認・Google同期などを修正できます。</p>
+            <p class="hub-acc-text">2人の名前・アイコン・共有合言葉・勤務シフトスタンプ・予定カテゴリ・着せ替え・残業/休一致確認・Google同期などを修正できます。</p>
           </details>
           <div class="hub-setting-links">
             <button type="button" class="hub-setting-row" data-sub-target="paircal" data-sub-action="open-settings">
@@ -434,17 +460,14 @@
         </div>
       </details>
 
-      <!-- 4. レシピ・冷蔵庫・統一買い物リストの設定 -->
+      <!-- 4. レシピ・冷蔵庫の設定 -->
       <details class="hub-acc">
-        <summary>🍳 レシピ・冷蔵庫・買い物リストの設定</summary>
+        <summary>🍳 レシピ・冷蔵庫の設定</summary>
         <div class="hub-acc-body">
-          <div class="hub-toggle-row">
-            <label for="hubUnifyShoppingToggle">
-              <strong>買い物リストをアプリ全体で統一</strong>
-              <small>レシピ側とペアカレ側の買い物を1つに統合</small>
-            </label>
-            <input id="hubUnifyShoppingToggle" type="checkbox" class="hub-switch" checked />
-          </div>
+          <details class="hub-mini-acc">
+            <summary>買い物リストの運用について</summary>
+            <p class="hub-acc-text">買い物リストは<strong>ペアカレ側へ一本化</strong>されています。レシピで不足食材を追加すると自動でホーム・ペアカレの買い物リストに入ります。</p>
+          </details>
           <div class="hub-setting-links">
             <button type="button" class="hub-setting-row" data-sub-target="recipe" data-sub-action="open-fridge-init">
               <span>🧊 冷蔵庫の中身一括設定・定番マスタ追加</span><span class="hub-chev">›</span>
@@ -456,7 +479,7 @@
               <span>⚙️ レシピ帳・GAS連携詳細設定</span><span class="hub-chev">›</span>
             </button>
             <button type="button" class="hub-setting-row" data-sub-target="recipe" data-sub-action="sync-now">
-              <span>🔄 レシピ・在庫・買い物リストを今すぐ同期</span><span class="hub-chev">›</span>
+              <span>🔄 レシピ・冷蔵庫在庫を今すぐ同期</span><span class="hub-chev">›</span>
             </button>
           </div>
         </div>
@@ -487,7 +510,7 @@
         <h2>📖 ふたりライフ 使い方・説明書</h2>
         <button id="hubCloseManualBtn" class="hub-close" type="button" aria-label="閉じる">✕</button>
       </div>
-      <p class="hub-manual-lead">知りたい項目をタップして開けます（v7.3.0）</p>
+      <p class="hub-manual-lead">知りたい項目をタップして開けます（v7.4.0）</p>
 
       <details class="hub-acc" open>
         <summary>1. 基本操作と下部ナビ（1段統一）</summary>
@@ -511,10 +534,10 @@
         <summary>2. アプリ起動時とホーム画面の見方</summary>
         <div class="hub-acc-body hub-manual-body">
           <ul>
-            <li><strong>アプリ起動時</strong>：お気に入り写真と一緒に、<strong>今日のシフト・予定</strong>が表示されます（タップで即閉じ・設定から表示ON/OFFや秒数変更も可能）。</li>
-            <li><strong>ホーム上部切替</strong>：<code>今日</code>・<code>タスク</code>・<code>買い物</code> を1タップで切り替えられます。</li>
-            <li><strong>今日</strong>：未確認レシート通知、今日の予定・シフト、統一買い物リスト、今月の家計、冷蔵庫在庫をひと目で確認できます。</li>
-            <li><strong>タスク</strong>：2人のタスクを追加・完了チェックできます（カレンダーともデータ連動）。</li>
+            <li><strong>アプリ起動時</strong>：お気に入り写真・コメントと一緒に、<strong>今日のシフト・予定</strong>が表示されます（写真やコメントの編集、表示ON/OFF、秒数は ⚙️ 統合設定の「起動時表示」からいつでも修正できます）。</li>
+            <li><strong>ホーム上部切替（スクロール固定）</strong>：<code>今日</code>・<code>タスク</code>・<code>買い物</code> は下にスクロールしても常に上部に固定されます。</li>
+            <li><strong>タスクの非共有ルール</strong>：Google ToDo連携を含む個人タスクは<strong>自分の分だけ表示</strong>され、パートナーの個人タスクとは混ざりません。</li>
+            <li><strong>買い物リスト</strong>：ペアカレの買い物リストに一本化され、ゆうと・さやで共有されます。</li>
           </ul>
         </div>
       </details>
@@ -537,7 +560,7 @@
           <ul>
             <li>最大5枚のレシートをまとめて撮影・選択してAI解析できます。</li>
             <li>解析後は <strong>「今すぐ確認して反映」</strong> または <strong>「あとで確認（一時保存）」</strong> を選べます。</li>
-            <li>確定すると <strong>家計簿の支出登録・冷蔵庫在庫「あり」更新・買い物リスト完了</strong> が一括で行われます。</li>
+            <li>確定すると <strong>家計簿の支出登録・冷蔵庫在庫「あり」更新・買い物完了</strong> が一括で行われます。</li>
           </ul>
         </div>
       </details>
@@ -546,7 +569,7 @@
         <summary>5. 家計簿の使い方</summary>
         <div class="hub-acc-body hub-manual-body">
           <ul>
-            <li>上部の切替バーで <strong>サマリー / 明細 / 口座・資産 / 管理</strong> を移動します。</li>
+            <li>上部の固定バーで <strong>サマリー / 明細 / 口座・資産 / 管理</strong> をスクロール中でもいつでも切り替えられます。</li>
             <li>右上の <strong>「📷 レシート」</strong> から即レシート読取へ、下ナビ中央の <strong>「記帳」</strong> から手入力へ切り替えられます。</li>
             <li>月間予算・固定費・費目カテゴリ・AI設定・バックアップは <strong>統合設定（⚙️）</strong> からも直接編集できます。</li>
           </ul>
@@ -554,12 +577,11 @@
       </details>
 
       <details class="hub-acc">
-        <summary>6. レシピ・冷蔵庫・統一買い物リスト</summary>
+        <summary>6. レシピ・冷蔵庫の使い方</summary>
         <div class="hub-acc-body hub-manual-body">
           <ul>
-            <li>上部の切替バーで <strong>一覧 / 作れる / 在庫 / 買い物</strong> を移動します。</li>
-            <li><strong>買い物リストはホームと完全統一</strong>：レシピ画面で足りない材料を追加しても、ホームの <code>買い物</code> タブからすぐ確認・チェックできます。</li>
-            <li>買い物項目を完了にすると、定番食材は冷蔵庫在庫が自動で「あり」になります。</li>
+            <li>上部の固定バーで <strong>一覧 / 作れる / 在庫</strong> を切り替えられます（買い物リストはホーム＆ペアカレへ一本化）。</li>
+            <li>レシピ詳細で不足食材を追加すると、自動でホーム＆ペアカレの共有買い物リストへ入ります。</li>
             <li>新規レシピ・食材登録は下ナビ中央の <strong>「登録」</strong> ボタンから行えます。</li>
           </ul>
         </div>
@@ -569,9 +591,9 @@
         <summary>7. 統合設定（⚙️）と困ったとき（Q&A）</summary>
         <div class="hub-acc-body hub-manual-body">
           <ul>
-            <li><strong>Q. 各機能の設定はどこ？</strong><br />ホーム右上の <strong>⚙️ 統合設定</strong> に全機能の設定を集約しています。アコーディオンを開くと各機能の編集画面へ直接移動できます。</li>
-            <li><strong>Q. データが古い・反映されないときは？</strong><br />ホーム右上の <strong>🔄 最新化</strong>、または統合設定内の「読み込み済みタブをすべて再読込」をお試しください。</li>
-            <li><strong>Q. 本番データに影響はある？</strong><br />ありません。このテスト版は保存先が完全分離されているため、安心して操作・検証できます。</li>
+            <li><strong>Q. 起動時の写真やコメントはどこで変える？</strong><br />⚙️ 統合設定 →「共通・起動時表示」の項目内で、写真の追加・削除・コメント修正・プレビューまで直接行えます。</li>
+            <li><strong>Q. パートナーの個人タスクが見える？</strong><br />見えません。設定の「利用者（ゆうと／さや）」に合わせて自分の個人タスクだけ表示し、買い物リストだけを共有表示します。</li>
+            <li><strong>Q. 本番データに影響はある？</strong><br />ありません。テスト版は保存先が完全分離されているため安心して操作できます。</li>
           </ul>
         </div>
       </details>
@@ -579,6 +601,6 @@
   </div>
 
   <div id="hubToast" class="hub-toast" hidden></div>
-  <script src="./app.js?v=7.3.0"></script>
+  <script src="./app.js?v=7.4.0"></script>
 </body>
 </html>

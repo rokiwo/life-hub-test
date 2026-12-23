@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
   <link rel="manifest" href="./manifest.json?v=5" />
-  <link rel="stylesheet" href="./styles.css?v=7.3.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.4.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -40,12 +40,11 @@
       </div>
     </header>
 
-    <!-- Hub統合モード用：上部コンパクト切替バー（二重ボトムバー廃止） -->
+    <!-- Hub統合モード用：上部固定3タブ切替バー（買い物はペアカレ＆ホームへ一本化） -->
     <div id="hubRecipeSeg" class="hub-recipe-seg" role="tablist" aria-label="レシピ機能切替" hidden>
       <button type="button" role="tab" aria-selected="true" class="hub-rseg-btn active" data-tab="catalog">一覧 <span id="topCatalogCount" class="hub-rseg-cnt" hidden>0</span></button>
       <button type="button" role="tab" aria-selected="false" class="hub-rseg-btn" data-tab="recipes">作れる <span id="topReadyCount" class="hub-rseg-cnt" hidden>0</span></button>
       <button type="button" role="tab" aria-selected="false" class="hub-rseg-btn" data-tab="fridge">在庫 <span id="topFridgeCount" class="hub-rseg-cnt" hidden>0</span></button>
-      <button type="button" role="tab" aria-selected="false" class="hub-rseg-btn" data-tab="shopping">買い物 <span id="topShoppingCount" class="hub-rseg-cnt" hidden>0</span></button>
     </div>
 
     <!-- 同期ステータス細バー -->
@@ -498,7 +497,7 @@
       }
     });
   </script>
-  <script src="./app.js?v=7.3.0"></script>
+  <script src="./app.js?v=7.4.0"></script>
   <!-- Unified receipt flow handled by hub -->
   <script>
     if ('serviceWorker' in navigator) {

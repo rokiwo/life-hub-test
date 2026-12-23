@@ -1987,12 +1987,8 @@ html.hub-embed .bottom-nav {
   display: none !important;
 }
 
-html.hub-embed .main-content {
-  padding-bottom: 48px !important;
-}
-
 html.hub-embed .toast {
-  bottom: 18px !important;
+  bottom: 24px !important;
 }
 
 html.hub-embed #settingsBtn,
@@ -2001,8 +1997,15 @@ html.hub-embed .header-help-btn {
 }
 
 html.hub-embed .app-header {
-  height: 48px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 26;
+  height: 52px;
+  padding: 6px 14px 2px;
   border-bottom: none;
+  background: rgba(250, 248, 245, 0.96);
 }
 
 html.hub-embed .brand-icon {
@@ -2014,15 +2017,25 @@ html.hub-embed .brand-icon {
 
 html.hub-embed .hub-recipe-seg {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  position: sticky;
-  top: 48px;
-  z-index: 24;
-  background: rgba(250, 248, 245, 0.95);
-  backdrop-filter: blur(10px);
-  padding: 4px 12px 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  position: fixed;
+  top: 52px;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  background: rgba(250, 248, 245, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 4px 14px 10px;
   border-bottom: 1px solid var(--border);
+}
+
+html.hub-embed .main-content {
+  padding-top: 106px !important;
+  padding-left: 14px;
+  padding-right: 14px;
+  padding-bottom: 52px !important;
 }
 
 .hub-rseg-btn {

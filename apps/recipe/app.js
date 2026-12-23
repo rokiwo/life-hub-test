@@ -1581,6 +1581,12 @@
 
   async function quickAddMissingToShopping(ingredientName) {
     const matched = matchIngredient(ingredientName);
+    const label = matched ? matched.name : ingredientName;
+    if (IS_HUB_EMBED) {
+      try {
+        window.parent.postMessage({ type: 'life-hub:add-paircal-shopping', title: label }, '*');
+      } catch {}
+    }
     const prevTasks = cloneObj(state.tasks);
     const res = addTaskLocally(ingredientName, matched);
     saveCache();

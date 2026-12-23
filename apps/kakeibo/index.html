@@ -172,16 +172,33 @@ button, input, select, textarea {
   padding: 0 6px;
 }
 
-/* Hub統合埋め込みモード（二重ボトムバー廃止・上部コンパクトセグメント） */
+/* Hub統合埋め込みモード（二重ボトムバー廃止・上部固定セグメント・余裕ある余白） */
 .kf-shell.kf-hub-embed {
   max-width: 100%;
-  padding-bottom: 48px;
+  padding-bottom: 52px;
+}
+.kf-shell.kf-hub-embed .kf-main {
+  padding-top: 104px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.kf-shell.kf-hub-embed.kf-hub-input .kf-main {
+  padding-top: 60px;
 }
 .kf-header.kf-header-hub {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 35;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  padding: 10px 14px 10px;
+  background: rgba(243, 246, 250, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(203, 213, 225, 0.75);
 }
 .kf-hub-top-row {
   display: flex;
@@ -7582,7 +7599,7 @@ details.kf-details[open] summary::after {
     else if (state.activeTab === 'menu') mainHtml = renderMenu();
 
     root.innerHTML =
-      '<div class="kf-shell' + (IS_HUB_EMBED ? ' kf-hub-embed' : '') + '">' +
+      '<div class="kf-shell' + (IS_HUB_EMBED ? ' kf-hub-embed' : '') + (IS_HUB_EMBED && state.activeTab === 'input' ? ' kf-hub-input' : '') + '">' +
         renderHeader() +
         '<main class="kf-main">' + mainHtml + '</main>' +
         renderNav() +
