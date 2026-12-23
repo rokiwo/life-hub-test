@@ -1,5 +1,5 @@
-const CACHE_NAME = 'life-hub-test-v7.2.0';
-const ASSETS = ['./', './index.html', './styles.css?v=7.2.0', './app.js?v=7.2.0', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'life-hub-test-v7.3.0';
+const ASSETS = ['./', './index.html', './styles.css?v=7.3.0', './app.js?v=7.3.0', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

@@ -172,6 +172,79 @@ button, input, select, textarea {
   padding: 0 6px;
 }
 
+/* Hub統合埋め込みモード（二重ボトムバー廃止・上部コンパクトセグメント） */
+.kf-shell.kf-hub-embed {
+  max-width: 100%;
+  padding-bottom: 48px;
+}
+.kf-header.kf-header-hub {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+}
+.kf-hub-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kf-hub-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--navy);
+  letter-spacing: -0.01em;
+}
+.kf-hub-back-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.kf-hub-receipt-pill {
+  border: 1px solid #A7F3D0;
+  background: #ECFDF5;
+  color: #047857;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kf-hub-receipt-pill:active {
+  transform: scale(0.95);
+}
+.kf-hub-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  background: #E5EBF3;
+  padding: 3px;
+  border-radius: 12px;
+}
+.kf-hub-seg-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 7px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kf-hub-seg-btn.active {
+  background: #FFFFFF;
+  color: var(--navy);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
 /* Main Content */
 .kf-main {
   width: 100%;
@@ -4434,8 +4507,10 @@ details.kf-details[open] summary::after {
    * Called inside a real user gesture (pointerdown/click) to ensure the initial
    * Home screen sits above kfGuard with real user activation.
    */
+  const IS_HUB_EMBED = (typeof window !== 'undefined' && window.self !== window.top);
+
   function armHomeHistoryEntry() {
-    if (state.showExitConfirm) return;
+    if (IS_HUB_EMBED || state.showExitConfirm) return;
     if (typeof window === 'undefined' || !window.history || !window.history.pushState) return;
     try {
       if (!window.history.state || window.history.state.kfGuard) {
@@ -4450,6 +4525,7 @@ details.kf-details[open] summary::after {
    * Push a new user-initiated screen/modal onto browser history.
    */
   function pushNavState() {
+    if (IS_HUB_EMBED) return;
     if (typeof window === 'undefined' || !window.history || !window.history.pushState) return;
     try {
       armHomeHistoryEntry();
@@ -4467,6 +4543,7 @@ details.kf-details[open] summary::after {
    * Replace current history entry only when screen/modal actually changed.
    */
   function replaceNavState() {
+    if (IS_HUB_EMBED) return;
     if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;
     try {
       armHomeHistoryEntry();
@@ -4601,6 +4678,9 @@ details.kf-details[open] summary::after {
     replaceNavState();
     render();
     if (toastMsg) showToast(toastMsg);
+    if (IS_HUB_EMBED) {
+      try { window.parent.postMessage({ type: 'life-hub:kakeibo-updated' }, '*'); } catch (e) {}
+    }
   }
 
   function commitSettings(nextSettings, toastMsg) {
@@ -4609,6 +4689,9 @@ details.kf-details[open] summary::after {
     replaceNavState();
     render();
     if (toastMsg) showToast(toastMsg);
+    if (IS_HUB_EMBED) {
+      try { window.parent.postMessage({ type: 'life-hub:kakeibo-updated' }, '*'); } catch (e) {}
+    }
   }
 
   function getAccountById(id) {
@@ -4721,6 +4804,37 @@ details.kf-details[open] summary::after {
 
   function renderHeader() {
     const showMonth = state.activeTab === 'home' || state.activeTab === 'ledger';
+    if (IS_HUB_EMBED) {
+      const inv = Investments.getInvestmentSummary(state.store);
+      const ui = getUiPrefs();
+      const showFriDot = (ui.showNisa || ui.showIdeco) && inv.needsFridayPrompt;
+      const isInput = state.activeTab === 'input';
+      return (
+        '<header class="kf-header kf-header-hub">' +
+          '<div class="kf-hub-top-row">' +
+            (isInput
+              ? '<button type="button" class="kf-hub-back-btn" data-action="go-tab" data-tab="home">‹ 戻る</button>' +
+                '<span class="kf-hub-title">かんたん記帳</span>'
+              : (showMonth
+                  ? '<div class="kf-month-pill">' +
+                      '<button type="button" data-action="shift-month" data-delta="-1" aria-label="前月">‹</button>' +
+                      '<span class="num">' + esc(fmtMonthJP(state.selectedMonth)) + '</span>' +
+                      '<button type="button" data-action="shift-month" data-delta="1" aria-label="翌月">›</button>' +
+                    '</div>'
+                  : '<span class="kf-hub-title">' + esc(getTabTitle(state.activeTab)) + '</span>')) +
+            '<button type="button" class="kf-hub-receipt-pill" data-action="hub-open-receipt">📷 レシート</button>' +
+          '</div>' +
+          (!isInput
+            ? '<div class="kf-hub-seg" role="tablist">' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'home' ? 'active' : '') + '" data-action="go-tab" data-tab="home">サマリー</button>' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'ledger' ? 'active' : '') + '" data-action="go-tab" data-tab="ledger">明細</button>' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'accounts' ? 'active' : '') + '" data-action="go-tab" data-tab="accounts">' + (showFriDot ? '● ' : '') + '口座・資産</button>' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'menu' ? 'active' : '') + '" data-action="go-tab" data-tab="menu">管理</button>' +
+              '</div>'
+            : '') +
+        '</header>'
+      );
+    }
     return (
       '<header class="kf-header">' +
         '<button type="button" class="kf-brand" data-action="go-tab" data-tab="home">' +
@@ -6075,6 +6189,7 @@ details.kf-details[open] summary::after {
   // ---------- BOTTOM NAVIGATION ----------
 
   function renderNav() {
+    if (IS_HUB_EMBED) return '';
     const inv = Investments.getInvestmentSummary(state.store);
     const ui = getUiPrefs();
     const showFriDot = (ui.showNisa || ui.showIdeco) && inv.needsFridayPrompt;
@@ -7467,7 +7582,7 @@ details.kf-details[open] summary::after {
     else if (state.activeTab === 'menu') mainHtml = renderMenu();
 
     root.innerHTML =
-      '<div class="kf-shell">' +
+      '<div class="kf-shell' + (IS_HUB_EMBED ? ' kf-hub-embed' : '') + '">' +
         renderHeader() +
         '<main class="kf-main">' + mainHtml + '</main>' +
         renderNav() +
@@ -7717,6 +7832,10 @@ details.kf-details[open] summary::after {
       window.removeEventListener('popstate', handlePopState);
       render();
       window.history.back();
+    } else if (action === 'hub-open-receipt') {
+      if (IS_HUB_EMBED) {
+        try { window.parent.postMessage({ type: 'life-hub:open-receipt' }, '*'); } catch (e) {}
+      }
     } else if (action === 'go-tab') {
       stopVoiceInput();
       const prevTab = state.activeTab;
@@ -7905,6 +8024,10 @@ details.kf-details[open] summary::after {
       pushNavState();
       render();
     } else if (action === 'open-gas-modal') {
+      if (IS_HUB_EMBED) {
+        try { window.parent.postMessage({ type: 'life-hub:open-receipt' }, '*'); } catch (e) {}
+        return;
+      }
       if (typeof window.openKakeiGasSyncModal === 'function') {
         armHomeHistoryEntry();
         try {
@@ -9080,11 +9203,50 @@ details.kf-details[open] summary::after {
     state.inputForm.fromAccountId = getDefaultFromAccountId();
     state.inputForm.toAccountId = getDefaultBankId();
 
-    document.addEventListener('pointerdown', armHomeHistoryEntry, { passive: true });
+    if (!IS_HUB_EMBED) {
+      document.addEventListener('pointerdown', armHomeHistoryEntry, { passive: true });
+      window.addEventListener('popstate', handlePopState);
+      initHistoryGuard();
+    }
     document.addEventListener('click', handleClick);
     document.addEventListener('submit', handleSubmit);
-    window.addEventListener('popstate', handlePopState);
-    initHistoryGuard();
+
+    if (IS_HUB_EMBED) {
+      window.addEventListener('message', function (ev) {
+        const msg = ev && ev.data;
+        if (!msg || msg.type !== 'hub:kakeibo-action') return;
+        if (msg.action === 'open-input') {
+          stopVoiceInput();
+          state.activeTab = 'input';
+          state.modal = null;
+          if (!String(state.inputForm.amount || '').trim()) {
+            state.inputForm.fromAccountId = getDefaultFromAccountId();
+            state.inputForm.toAccountId = getDefaultBankId();
+            state.inputForm.linkedReserveId = '';
+            state.inputForm.linkedReserveTouched = false;
+          }
+          render();
+          window.scrollTo(0, 0);
+        } else if (msg.action === 'open-tab' && msg.tab) {
+          state.activeTab = msg.tab;
+          state.modal = null;
+          render();
+          window.scrollTo(0, 0);
+        } else if (msg.action === 'open-modal' && msg.modal) {
+          state.modal = { type: msg.modal };
+          render();
+        } else if (msg.action === 'open-annual') {
+          const yr = Number(String(state.selectedMonth || '').slice(0, 4)) || Number(CardBilling.todayYMD().slice(0, 4));
+          state.selectedYear = yr;
+          state.modal = { type: 'annual-summary' };
+          render();
+        } else if (msg.action === 'sync-budget') {
+          state.settings = Object.assign({}, state.settings, { monthlyBudget: Number(msg.monthlyBudget) || 0 });
+          StoreAPI.saveSettings(state.settings);
+          render();
+        }
+      });
+    }
 
     // Listen for updates from receipt-gas-sync.js
     window.addEventListener('kakeiflow:store-updated', function () {
@@ -9101,6 +9263,9 @@ details.kf-details[open] summary::after {
     });
 
     render();
+    if (IS_HUB_EMBED) {
+      try { window.parent.postMessage({ type: 'life-hub:kakeibo-ready' }, '*'); } catch (e) {}
+    }
 
     // If localStorage was unexpectedly empty on a non-starter visit, check IndexedDB mirror for crash/cache-clear recovery!
     if (!starterMode && !res.hadExistingData && typeof StoreAPI.tryRecoverFromIndexedDB === 'function') {

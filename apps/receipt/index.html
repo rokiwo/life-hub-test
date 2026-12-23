@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#FFFFFF" />
   <title>レシート読取（統合版）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.2.0" />
-  <link rel="stylesheet" href="./hub-theme.css?v=7.2.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.3.0" />
+  <link rel="stylesheet" href="./hub-theme.css?v=7.3.0" />
 </head>
 <body>
   <header class="topbar">
@@ -30,7 +30,7 @@
           <div>
             <div class="alert-badge">確認待ちあり</div>
             <h2 id="pendingAlertTitle" class="card-title">未確認のレシートがあります</h2>
-            <p class="card-desc">内容を確認・修正して確定すると家計簿・冷蔵庫・タスクへ一括反映されます</p>
+            <p class="card-desc">確定すると家計簿・冷蔵庫・買い物リストへ一括反映されます</p>
           </div>
           <button id="openLatestPendingBtn" class="btn btn-primary btn-sm" type="button">確認する →</button>
         </div>
@@ -42,9 +42,12 @@
           <h2 class="card-title">📸 レシートをまとめて読み取る</h2>
           <span class="pill">最大5枚・1回で解析</span>
         </div>
-        <p class="card-desc">
-          撮影または写真から最大5枚まとめて選べます。解析後、<strong>「今すぐ確認して反映」</strong>か<strong>「あとで確認（一時保存）」</strong>を選べます。
-        </p>
+        <details class="other-tasks-details" style="margin:6px 0 12px;">
+          <summary>読み取り・一時保存の使い方を見る</summary>
+          <p class="card-desc" style="margin-top:6px;">
+            撮影または写真から最大5枚まとめて選べます。解析後、<strong>「今すぐ確認して反映」</strong>か<strong>「あとで確認（一時保存）」</strong>を選べます。一時保存したレシートはホーム画面の通知からいつでも続きを再開できます。
+          </p>
+        </details>
 
         <input id="receiptFileInput" type="file" accept="image/*" multiple hidden />
         <input id="receiptCameraInput" type="file" accept="image/*" capture="environment" hidden />
@@ -77,7 +80,7 @@
         </div>
         <div class="info-row">
           <span>統合アプリ版</span>
-          <strong>v7.2.0</strong>
+          <strong>v7.3.0</strong>
         </div>
       </div>
     </section>
@@ -161,6 +164,6 @@
   <!-- トースト -->
   <div id="toast" class="toast" hidden></div>
 
-  <script src="./app.js?v=7.2.0"></script>
+  <script src="./app.js?v=7.3.0"></script>
 </body>
 </html>

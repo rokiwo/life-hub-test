@@ -1975,3 +1975,104 @@ body.modal-open {
   cursor: pointer;
   white-space: nowrap;
 }
+
+/* =========================================================
+ * Hub統合モード（二重ボトムバー廃止・上部セグメント・アコーディオン）
+ * ========================================================= */
+html.hub-embed .app-shell {
+  max-width: 100%;
+}
+
+html.hub-embed .bottom-nav {
+  display: none !important;
+}
+
+html.hub-embed .main-content {
+  padding-bottom: 48px !important;
+}
+
+html.hub-embed .toast {
+  bottom: 18px !important;
+}
+
+html.hub-embed #settingsBtn,
+html.hub-embed .header-help-btn {
+  display: none !important;
+}
+
+html.hub-embed .app-header {
+  height: 48px;
+  border-bottom: none;
+}
+
+html.hub-embed .brand-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 0.95rem;
+}
+
+html.hub-embed .hub-recipe-seg {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  position: sticky;
+  top: 48px;
+  z-index: 24;
+  background: rgba(250, 248, 245, 0.95);
+  backdrop-filter: blur(10px);
+  padding: 4px 12px 9px;
+  border-bottom: 1px solid var(--border);
+}
+
+.hub-rseg-btn {
+  border: none;
+  background: #ECE7DF;
+  color: #57534E;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-family: inherit;
+  padding: 7px 4px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hub-rseg-btn.active {
+  background: #FFFFFF;
+  color: var(--primary-dark);
+  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.09);
+}
+
+.hub-rseg-cnt {
+  font-size: 0.66rem;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.14);
+  color: var(--primary-dark);
+}
+
+.recipe-acc {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.recipe-acc > summary {
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.recipe-acc-body {
+  padding: 0 12px 12px;
+}
+

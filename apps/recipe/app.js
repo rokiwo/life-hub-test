@@ -1,6 +1,11 @@
 (() => {
   'use strict';
 
+  const IS_HUB_EMBED = (typeof window !== 'undefined' && window.self !== window.top);
+  if (IS_HUB_EMBED) {
+    document.documentElement.classList.add('hub-embed');
+  }
+
   // ============================================================
   // 定数・キャッシュキー
   // ============================================================
@@ -1879,6 +1884,29 @@
     if (segIn) segIn.textContent = String(inStockCount);
     const segAll = document.getElementById('segAllCount');
     if (segAll) segAll.textContent = String(state.inventory.length);
+
+    // Hub統合モード上部セグメントの件数バッジ同期
+    const syncTopBadge = (id, count) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(count);
+      el.hidden = count === 0;
+    };
+    syncTopBadge('topCatalogCount', catalogCount);
+    syncTopBadge('topReadyCount', readyCount);
+    syncTopBadge('topFridgeCount', inStockCount);
+    syncTopBadge('topShoppingCount', activeTaskCount);
+
+    if (IS_HUB_EMBED) {
+      try {
+        window.parent.postMessage({
+          type: 'life-hub:recipe-updated',
+          tasks: state.tasks || [],
+          inStockCount,
+          totalCount: (state.inventory || []).length
+        }, '*');
+      } catch {}
+    }
   }
 
   function createRecipeGridCardElement(entry) {
@@ -2786,6 +2814,7 @@
   }
 
   function pushModalHistory(modalName) {
+    if (IS_HUB_EMBED) return;
     try {
       history.pushState({ tab: currentTab, modal: modalName }, '');
     } catch {
@@ -2799,7 +2828,7 @@
     el.hidden = true;
     if (backdropId === 'recipeSheetBackdrop') activeRecipeId = null;
     updateBodyScrollLock();
-    if (history.state && history.state.modal) {
+    if (!IS_HUB_EMBED && history.state && history.state.modal) {
       try { history.back(); } catch {}
     }
   }
@@ -3162,7 +3191,7 @@
   // タブ切り替え
   // ============================================================
   function switchTab(tabName, pushHistory = true) {
-    if (pushHistory && tabName !== currentTab) {
+    if (!IS_HUB_EMBED && pushHistory && tabName !== currentTab) {
       try {
         history.pushState({ tab: tabName, modal: null }, '');
       } catch {
@@ -3175,6 +3204,11 @@
     });
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll('.hub-rseg-btn').forEach(btn => {
+      const isAct = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
     });
     const headerFridgeBtn = document.getElementById('headerFridgeBtn');
     if (headerFridgeBtn) headerFridgeBtn.classList.toggle('active', tabName === 'fridge');
@@ -3198,9 +3232,19 @@
   // イベント配線
   // ============================================================
   function bindEvents() {
-    document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
+    document.querySelectorAll('.nav-btn[data-tab], .hub-rseg-btn[data-tab]').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+
+    const openHubManualBtn = document.getElementById('openHubManualFromRecipeBtn');
+    if (openHubManualBtn) {
+      openHubManualBtn.addEventListener('click', () => {
+        if (IS_HUB_EMBED) {
+          closeSettingsSheet();
+          try { window.parent.postMessage({ type: 'life-hub:open-manual' }, '*'); } catch {}
+        }
+      });
+    }
 
     const headerFridgeBtn = document.getElementById('headerFridgeBtn');
     if (headerFridgeBtn) {
@@ -3269,6 +3313,10 @@
     });
 
     document.getElementById('receiptBtn').addEventListener('click', () => {
+      if (IS_HUB_EMBED) {
+        try { window.parent.postMessage({ type: 'life-hub:open-receipt' }, '*'); } catch {}
+        return;
+      }
       document.getElementById('receiptFileInput').click();
     });
     document.getElementById('receiptFileInput').addEventListener('change', e => {
@@ -3396,6 +3444,10 @@
       regCameraReceiptBtn.addEventListener('click', () => {
         if (regBackdrop) regBackdrop.hidden = true;
         updateBodyScrollLock();
+        if (IS_HUB_EMBED) {
+          try { window.parent.postMessage({ type: 'life-hub:open-receipt' }, '*'); } catch {}
+          return;
+        }
         const fileEl = document.getElementById('receiptFileInput');
         if (fileEl) fileEl.click();
       });
@@ -3718,20 +3770,48 @@
       });
     }
 
-    // Android の「戻る」ボタン対応（モーダルを閉じる → 前のタブへ戻る）
-    try {
-      history.replaceState({ tab: currentTab, modal: null }, '');
-    } catch {}
-    window.addEventListener('popstate', (ev) => {
-      if (hasOpenModal()) {
-        closeAllModalsInternal();
-        return;
-      }
-      const targetTab = (ev.state && ev.state.tab) ? ev.state.tab : 'catalog';
-      if (targetTab !== currentTab) {
-        switchTab(targetTab, false);
-      }
-    });
+    // Android の「戻る」ボタン対応（Hub埋め込み時は親シェル側で一括管理）
+    if (!IS_HUB_EMBED) {
+      try {
+        history.replaceState({ tab: currentTab, modal: null }, '');
+      } catch {}
+      window.addEventListener('popstate', (ev) => {
+        if (hasOpenModal()) {
+          closeAllModalsInternal();
+          return;
+        }
+        const targetTab = (ev.state && ev.state.tab) ? ev.state.tab : 'catalog';
+        if (targetTab !== currentTab) {
+          switchTab(targetTab, false);
+        }
+      });
+    } else {
+      window.addEventListener('message', (ev) => {
+        const msg = ev && ev.data;
+        if (!msg || msg.type !== 'hub:recipe-action') return;
+        if (msg.action === 'open-register') {
+          const btn = document.getElementById('openRegisterBtn');
+          if (btn) btn.click();
+        } else if (msg.action === 'switch-tab' && msg.tab) {
+          switchTab(msg.tab, false);
+        } else if (msg.action === 'open-settings') {
+          openSettingsSheet();
+        } else if (msg.action === 'open-fridge-init') {
+          openSettingsSheet();
+          const r = document.getElementById('restockGrid');
+          if (r) setTimeout(() => r.scrollIntoView({ behavior: 'smooth', block: 'center' }), 140);
+        } else if (msg.action === 'open-skills') {
+          openSettingsSheet();
+          const acc = document.getElementById('recipeSkillAcc');
+          if (acc) {
+            acc.open = true;
+            setTimeout(() => acc.scrollIntoView({ behavior: 'smooth', block: 'start' }), 140);
+          }
+        } else if (msg.action === 'sync-now') {
+          if (isLiveMode()) syncAllFromServer({ fetchRecipes: true });
+        }
+      });
+    }
 
     document.getElementById('quickAddForm').addEventListener('submit', e => {
       e.preventDefault();
@@ -3772,6 +3852,9 @@
     renderAll();
   } catch (err) {
     setSyncState('error', '初期化エラー(render): ' + err.message);
+  }
+  if (IS_HUB_EMBED) {
+    try { window.parent.postMessage({ type: 'life-hub:recipe-ready' }, '*'); } catch {}
   }
   async function prefetchMissingRecipePhotos() {
     if (!isLiveMode() || isHydratingPhotos) return;
