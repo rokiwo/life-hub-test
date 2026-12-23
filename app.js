@@ -219,29 +219,35 @@
         try {
           const copiedParts = [];
 
+          const safeSetLs = (key, val) => {
+            try {
+              localStorage.setItem(key, val);
+              return true;
+            } catch (ignore) {
+              return false;
+            }
+          };
+
           // 1. 家計簿（KakeiFlow）本番 localStorage → TEST_ へ複製（本番は読み取りのみ）
           let kCopied = false;
           ['permanent', 'v6'].forEach((suffix) => {
             const v = localStorage.getItem('kakeiflow_store_data_' + suffix);
-            if (v) {
-              localStorage.setItem('TEST_kakeiflow_store_data_' + suffix, v);
+            if (v && safeSetLs('TEST_kakeiflow_store_data_' + suffix, v)) {
               kCopied = true;
             }
           });
           if (kCopied) copiedParts.push('家計簿');
 
-          // 2. ペアカレ本番 localStorage ＋ IndexedDB(FutariCalDB) → TEST_ へ複製（本番は読み取りのみ）
+          // 2. ペアカレ本番 localStorage ＋ IndexedDB(FutariCalDB) → TEST_ へ複製（大容量写真は除外して5MB上限エラー防止）
           let pCopied = false;
           [
             'futarical_store_v1',
             'futarical_active_partner_v1',
             'futarical_shared_keyword_v1',
-            'futarical_custom_keyword_def_v1',
-            'paircal_welcome_photo_dedicated_v1'
+            'futarical_custom_keyword_def_v1'
           ].forEach((k) => {
             const v = localStorage.getItem(k);
-            if (v) {
-              localStorage.setItem('TEST_' + k, v);
+            if (v && safeSetLs('TEST_' + k, v)) {
               pCopied = true;
             }
           });
@@ -254,7 +260,7 @@
           // 3. レシピ帳ローカルキャッシュ複製
           const rCache = localStorage.getItem('oishikattaFridge.cache.v1');
           if (rCache) {
-            localStorage.setItem('TEST_oishikattaFridge.cache.v1', rCache);
+            safeSetLs('TEST_oishikattaFridge.cache.v1', rCache);
           }
 
           // 4. 本番スプレッドシート（食材マスタ・冷蔵庫在庫・レシピ拡張）→ テスト用スプレッドシートへ複製
