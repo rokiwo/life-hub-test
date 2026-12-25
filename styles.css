@@ -470,6 +470,8 @@ body {
   font-weight: 800;
   cursor: pointer;
   padding: 2px 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .dash-pill-stack {
@@ -516,26 +518,46 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+}
+
+.dash-today-tasks > span {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.45;
+  word-break: break-word;
 }
 
 .dash-mini-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 8px;
   margin-top: 12px;
 }
 
+.dash-mini-actions.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dash-mini-actions.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .dash-mini-btn {
-  flex: 1;
+  min-width: 0;
+  width: 100%;
   border: 1px solid #E2E8F0;
   background: #F8FAFC;
   color: #334155;
   font-size: 12px;
   font-weight: 800;
-  padding: 8px 8px;
+  padding: 9px 6px;
   border-radius: 11px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 
 .dash-mini-btn.dash-mini-primary {
@@ -651,12 +673,14 @@ body {
 }
 
 .dash-chip-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
 .dash-chip {
-  flex: 1;
+  min-width: 0;
+  width: 100%;
   border: none;
   background: #FFF7ED;
   color: #C2410C;
@@ -666,6 +690,16 @@ body {
   border-radius: 12px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+@media (max-width: 340px) {
+  .dash-mini-actions.cols-3,
+  .dash-chip-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .dash-chip:active {

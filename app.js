@@ -1703,7 +1703,7 @@
       commitBtn.disabled = selectedCount === 0;
       commitBtn.textContent = selectedCount > 0
         ? `✅ 選んだ ${selectedCount} 件をカレンダーへ登録`
-        : '✅ 登録したい特売をタップして選んでください';
+        : '✅ 登録したい内容をタップして選んでください';
     }
 
     const groups = new Map();
@@ -1750,7 +1750,7 @@
     document.getElementById('hubFlyerPasteStep').hidden = true;
     document.getElementById('hubFlyerSelectStep').hidden = false;
     renderFlyerSelectList();
-    showToast(`🏷️ ${parsed.items.length}件の特売候補を展開しました！欲しい品をタップしてください`);
+    showToast(`🏷️ ${parsed.items.length}件の候補を展開しました！登録したい内容をタップしてください`);
   }
 
   async function commitSelectedFlyerItems() {

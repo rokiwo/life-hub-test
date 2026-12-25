@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
   <link rel="manifest" href="./manifest.json?v=5" />
-  <link rel="stylesheet" href="./styles.css?v=7.4.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.6.2" />
 </head>
 <body>
   <div class="app-shell">
@@ -66,6 +66,7 @@
             />
           </div>
           <div class="category-filter-bar no-scrollbar" id="catalogCategoryBar"></div>
+          <div class="mood-filter-bar no-scrollbar" id="catalogMoodBar" aria-label="気分・調理時間で絞り込み"></div>
         </div>
         <div class="list-meta-row">
           <span class="task-list-meta" id="catalogMeta"></span>
@@ -87,6 +88,7 @@
             />
           </div>
           <div class="category-filter-bar no-scrollbar" id="readyCategoryBar"></div>
+          <div class="mood-filter-bar no-scrollbar" id="readyMoodBar" aria-label="気分・調理時間で絞り込み"></div>
         </div>
 
         <div class="recipe-toolbar">
@@ -287,7 +289,7 @@
         <div class="skill-prompt-section">
           <button type="button" id="openHubManualFromRecipeBtn" class="btn-secondary full" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:4px;">📖 使い方・説明書を開く</button>
           <p class="field-help" id="aiUsageStatusText" style="text-align:right;margin-top:6px;">本日のAI利用: -- / 15回</p>
-          <p class="field-help" style="text-align:right;margin-top:2px;">アプリバージョン: <strong>v7.3.0</strong></p>
+          <p class="field-help" style="text-align:right;margin-top:2px;">アプリバージョン: <strong>v7.6.2</strong></p>
         </div>
 
         <details id="recipeSkillAcc" class="recipe-acc" style="margin-top:14px;">
@@ -497,7 +499,7 @@
       }
     });
   </script>
-  <script src="./app.js?v=7.4.0"></script>
+  <script src="./app.js?v=7.6.2"></script>
   <!-- Unified receipt flow handled by hub -->
   <script>
     if ('serviceWorker' in navigator) {

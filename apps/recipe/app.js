@@ -22,7 +22,8 @@
     'Googleドライブ共有フォルダ「レシピ集」の過去レシピ（★評価・お気に入り・感想メモ）から家族の好みを踏まえて提案します。',
     '',
     '【普段の会話・提案モード】',
-    '・冷蔵庫の「あり」食材だけ（＋基本調味料）を使い、買い足し不要で15〜20分程度で作れる案を3案提案する。',
+    '・冷蔵庫の「あり」食材だけ（＋基本調味料）を使い、買い足し不要で作れる案を3案提案する。',
+    '・その時の気分・時間に合わせて調整する（⚡パパッと〜15分 / 🍳ほどよく16〜30分 / 🍲じっくり30分〜）。指定がなければ気分別にバランスよく提案し、どれに合わせるか確認する。',
     '・合わせ調味料（2種類以上）は必ず【A】（2組目は【B】）でグループ化する。',
     '',
     '【レシピ帳への登録モード】',
@@ -215,6 +216,73 @@
   let currentTab = 'catalog';
   let catalogCategory = 'すべて';
   let readyCategory = 'すべて';
+  let recipeMoodFilter = 'all'; // 'all' | 'quick' | 'normal' | 'slow'
+
+  const RECIPE_MOODS = [
+    { id: 'all', label: '🌈 すべて', aiLabel: '🎲 おまかせ', hint: '' },
+    { id: 'quick', label: '⚡ パパッと（〜15分）', aiLabel: '⚡ パパッと（〜15分）', hint: '⚡パパッと気分：15分以内・洗い物少なめで作れる時短レシピ中心' },
+    { id: 'normal', label: '🍳 ほどよく（16〜30分）', aiLabel: '🍳 ほどよく（16〜30分）', hint: '🍳ほどよく気分：16〜30分でバランスよく作れる満足メニュー中心' },
+    { id: 'slow', label: '🍲 じっくり（30分〜）', aiLabel: '🍲 じっくり（30分〜）', hint: '🍲じっくり気分：30分以上かけて丁寧に作る煮込み・本格・ごちそうレシピ中心' }
+  ];
+
+  function parseCookMinutes(str) {
+    if (!str) return null;
+    const s = String(str)
+      .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/．/g, '.')
+      .trim();
+    if (!s) return null;
+    const hm = s.match(/(\d+(?:\.\d+)?)\s*時間(?:\s*(\d+)\s*分)?/);
+    if (hm) return Math.round(parseFloat(hm[1]) * 60 + (hm[2] ? parseInt(hm[2], 10) : 0));
+    const rangeMin = s.match(/(\d+)\s*[〜~～\-ー－]\s*(\d+)\s*分/);
+    if (rangeMin) return Math.round((parseInt(rangeMin[1], 10) + parseInt(rangeMin[2], 10)) / 2);
+    const singleMin = s.match(/(\d+)\s*分/);
+    if (singleMin) return parseInt(singleMin[1], 10);
+    const bare = s.match(/^(\d{1,3})$/);
+    if (bare) {
+      const n = parseInt(bare[1], 10);
+      if (n > 0 && n <= 300) return n;
+    }
+    return null;
+  }
+
+  function matchesMoodFilter(recipe, moodId) {
+    if (!moodId || moodId === 'all') return true;
+    const mins = parseCookMinutes(recipe && recipe.cookTime);
+    const tagText = [
+      ...(Array.isArray(recipe && recipe.tags) ? recipe.tags : []),
+      (recipe && recipe.title) || '',
+      (recipe && recipe.memo) || ''
+    ].join(' ');
+    if (moodId === 'quick') {
+      if (mins !== null) return mins <= 15;
+      return /時短|パパッと|スピード|簡単|レンジ|ワンパン|5分|10分|15分/.test(tagText);
+    }
+    if (moodId === 'normal') {
+      return mins !== null && mins > 15 && mins <= 30;
+    }
+    if (moodId === 'slow') {
+      if (mins !== null) return mins > 30;
+      return /じっくり|煮込み|本格|ごちそう|休日|低温|オーブン/.test(tagText);
+    }
+    return true;
+  }
+
+  function renderMoodBar(barEl, onChange) {
+    if (!barEl) return;
+    barEl.innerHTML = '';
+    RECIPE_MOODS.forEach(m => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mood-filter-chip' + (m.id === recipeMoodFilter ? ' active' : '');
+      btn.textContent = m.label;
+      btn.addEventListener('click', () => {
+        recipeMoodFilter = m.id;
+        onChange();
+      });
+      barEl.appendChild(btn);
+    });
+  }
   let fridgeKindFilter = 'all'; // 'all' | 'food' | 'seasoning'
   let fridgeSelectedCategory = 'すべて';
   let settingsFridgeKindFilter = 'all'; // 'all' | 'food' | 'seasoning'
@@ -2058,12 +2126,18 @@
       });
     }
 
+    renderMoodBar(document.getElementById('readyMoodBar'), () => {
+      renderRecipesTab();
+      renderCatalogTab();
+    });
+
     const filteredRecipes = state.recipes.filter(r => {
       if (readyCategory === '❤️ お気に入り') {
         if (!r.isFavorite) return false;
       } else if (readyCategory !== 'すべて' && r.category !== readyCategory) {
         return false;
       }
+      if (!matchesMoodFilter(r, recipeMoodFilter)) return false;
       if (!q) return true;
       const inTitle = normalizeText(r.title).includes(q);
       const inTags = (r.tags || []).some(t => normalizeText(t).includes(q));
@@ -2110,7 +2184,7 @@
     renderGroup('🛒 あと1品で買えるレシピ', almost);
 
     if (ready.length === 0 && readyNoSeason.length === 0 && almost.length === 0) {
-      container.innerHTML = `<div class="empty-state">${(q || readyCategory !== 'すべて') ? '絞り込み条件に一致する作れるレシピはありません。' : '今すぐ作れる・あと1品のレシピはまだありません。'}<br>下の「レシピ一覧をすべて見る」から全レシピを確認できます。</div>`;
+      container.innerHTML = `<div class="empty-state">${(q || readyCategory !== 'すべて' || recipeMoodFilter !== 'all') ? '絞り込み条件に一致する作れるレシピはありません。' : '今すぐ作れる・あと1品のレシピはまだありません。'}<br>下の「レシピ一覧をすべて見る」から全レシピを確認できます。</div>`;
     }
     setTimeout(hydrateVisiblePhotos, 50);
   }
@@ -2139,6 +2213,11 @@
       catBar.appendChild(btn);
     });
 
+    renderMoodBar(document.getElementById('catalogMoodBar'), () => {
+      renderCatalogTab();
+      renderRecipesTab();
+    });
+
     const q = normalizeText((document.getElementById('catalogSearchInput') || {}).value || '');
     const filtered = state.recipes.filter(r => {
       if (catalogCategory === '❤️ お気に入り') {
@@ -2146,6 +2225,7 @@
       } else if (catalogCategory !== 'すべて' && r.category !== catalogCategory) {
         return false;
       }
+      if (!matchesMoodFilter(r, recipeMoodFilter)) return false;
       if (!q) return true;
       const inTitle = normalizeText(r.title).includes(q);
       const inTags = (r.tags || []).some(t => normalizeText(t).includes(q));
@@ -2156,7 +2236,9 @@
       return inTitle || inTags || inIng;
     });
 
-    metaEl.textContent = `表示中: ${filtered.length} / ${state.recipes.length}件（カテゴリ: ${catalogCategory}）`;
+    const activeMoodObj = RECIPE_MOODS.find(m => m.id === recipeMoodFilter);
+    const moodMetaText = activeMoodObj && activeMoodObj.id !== 'all' ? ` ／ 気分: ${activeMoodObj.label}` : '';
+    metaEl.textContent = `表示中: ${filtered.length} / ${state.recipes.length}件（カテゴリ: ${catalogCategory}${moodMetaText}）`;
     container.innerHTML = '';
 
     if (filtered.length === 0) {
@@ -2866,15 +2948,18 @@
     closeModalWithHistory('settingsBackdrop');
   }
 
-  function buildArrangePromptText(includeSeasonings, extraHint) {
+  function buildArrangePromptText(includeSeasonings, extraHint, moodId) {
     const targetItems = state.inventory.filter(i => i.inStock && (includeSeasonings || !isSeasoningItem(i)));
     const names = targetItems.map(i => i.name);
     if (names.length === 0) {
       return '冷蔵庫に「あり」の食材がまだ登録されていません。まずは冷蔵庫タブから食材を追加してください。';
     }
+    const moodObj = RECIPE_MOODS.find(m => m.id === moodId);
+    const moodHint = moodObj && moodObj.hint ? moodObj.hint : '';
+    const mergedHint = [moodHint, extraHint].filter(Boolean).join(' ／ ');
     return [
       `いま冷蔵庫にある食材（${names.join('、')}）だけを使って、買い足し不要ですぐ作れるレシピを3案提案してください。`,
-      extraHint ? `希望・条件：${extraHint}` : '※15〜20分で作れる平日向けの時短メニューを優先してください。'
+      mergedHint ? `希望・気分・調理時間：${mergedHint}` : '※15〜20分で作れる平日向けの時短メニューと、少し丁寧な定番メニューをバランスよく提案してください。'
     ].join('\n');
   }
 
@@ -2883,6 +2968,7 @@
     if (titleEl) titleEl.textContent = '余り食材でGeminiアレンジ';
     const foodCount = state.inventory.filter(i => i.inStock && !isSeasoningItem(i)).length;
     const allCount = state.inventory.filter(i => i.inStock).length;
+    let selectedAiMood = recipeMoodFilter || 'all';
 
     const bodyEl = document.getElementById('aiSheetBody');
     const aiEnabled = isLiveMode() && (!state.aiUsage || state.aiUsage.enabled !== false);
@@ -2890,9 +2976,15 @@
       <p class="field-help" style="margin-bottom:8px;">
         いま冷蔵庫「あり」の食材（食材 <strong>${foodCount}品</strong> / 調味料込み <strong>${allCount}品</strong>）× 既存レシピ集の好みから、<strong>今晩のおすすめ3案（代用食材アイデア付き）</strong>を提案します。
       </p>
+      <div class="field-label" style="margin-bottom:4px;">
+        今日の気分・調理時間
+        <div class="ai-mood-grid" id="aiMoodPicker">
+          ${RECIPE_MOODS.map(m => `<button type="button" class="ai-mood-pill${m.id === selectedAiMood ? ' active' : ''}" data-ai-mood="${m.id}">${escapeHtml(m.aiLabel)}</button>`).join('')}
+        </div>
+      </div>
       <label class="field-label" style="margin-bottom:8px;">
         ひとこと希望（任意）
-        <input type="text" id="aiHintInput" class="text-input" placeholder="例：さっぱり系、15分以内、子ども向け" />
+        <input type="text" id="aiHintInput" class="text-input" placeholder="例：さっぱり系、子ども向け、洗い物少なめ" />
       </label>
       ${aiEnabled && allCount > 0
         ? `<button type="button" class="btn-primary full" id="runTonightAiBtn" style="margin-bottom:10px;">✨ AIで今晩のおすすめ3案を即生成</button>`
@@ -2915,13 +3007,30 @@
     const incChk = document.getElementById('aiIncludeSeasoningsChk');
     const hintInput = document.getElementById('aiHintInput');
     const promptTa = document.getElementById('aiPromptText');
+    const moodPicker = document.getElementById('aiMoodPicker');
+
+    const getMergedAiHint = () => {
+      const moodObj = RECIPE_MOODS.find(m => m.id === selectedAiMood);
+      return [moodObj && moodObj.hint ? moodObj.hint : '', hintInput.value.trim()].filter(Boolean).join(' ／ ');
+    };
 
     const refreshPrompt = () => {
-      promptTa.value = buildArrangePromptText(incChk.checked, hintInput.value.trim());
+      promptTa.value = buildArrangePromptText(incChk.checked, hintInput.value.trim(), selectedAiMood);
     };
     refreshPrompt();
     incChk.addEventListener('change', refreshPrompt);
     hintInput.addEventListener('input', refreshPrompt);
+    if (moodPicker) {
+      moodPicker.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ai-mood]');
+        if (!btn) return;
+        selectedAiMood = btn.dataset.aiMood || 'all';
+        moodPicker.querySelectorAll('[data-ai-mood]').forEach(el => {
+          el.classList.toggle('active', el.dataset.aiMood === selectedAiMood);
+        });
+        refreshPrompt();
+      });
+    }
 
     const runBtn = document.getElementById('runTonightAiBtn');
     if (runBtn) {
@@ -2931,7 +3040,7 @@
         const resEl = document.getElementById('aiTonightResults');
         resEl.innerHTML = '';
         try {
-          const resp = await apiPost('suggestTonight', { hint: hintInput.value.trim() });
+          const resp = await apiPost('suggestTonight', { hint: getMergedAiHint() });
           if (resp.aiUsage) {
             state.aiUsage = resp.aiUsage;
             saveCache();
