@@ -13,7 +13,7 @@ const SRC_PAIRCAL = path.join(userHome, 'OneDrive', 'デスクトップ', 'futar
 
 const PROD_RECIPE_GAS_URL = 'https://script.google.com/macros/s/AKfycbyY3xqAnhJdvk9gd8Tf1ZU36cp_764ChF9tW7ZGlg8jK5a6y8-9Ssi4EcfB5UfA_dfBCQ/exec';
 const TEST_GAS_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
-const TEST_APP_VERSION = 'v7.5.0';
+const TEST_APP_VERSION = 'v7.6.1';
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
