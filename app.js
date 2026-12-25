@@ -882,12 +882,80 @@
     }
   }
 
+  let homeBudgetScope = 'variable'; // 'variable' | 'all'
+
+  const FALLBACK_CHART_COLORS = [
+    '#FF7717', '#10B981', '#3B82F6', '#F59E0B', '#EC4899',
+    '#8B5CF6', '#14B8A6', '#EF4444', '#6366F1', '#64748B'
+  ];
+
+  function isKakeiReserveAllocTx(t, accounts) {
+    if (!t) return false;
+    if (t.reserveAllocation) return true;
+    if (!t.toAccountId || !Array.isArray(accounts)) return false;
+    const toAcc = accounts.find((a) => a && a.id === t.toAccountId);
+    if (!toAcc || toAcc.type !== 'reserve') return false;
+    if (toAcc.id === 'acc-res-nisa' || toAcc.id === 'acc-res-ideco') return false;
+    return toAcc.deductBankOnDeposit !== true;
+  }
+
+  function isKakeiFixedTx(t) {
+    return Boolean(t && (t.source === 'recurring' || t.recurringRuleId));
+  }
+
+  function buildExpenseDonutHtml(slices, totalAmount, centerLabel) {
+    const r = 42;
+    const cx = 60;
+    const cy = 60;
+    const circ = 2 * Math.PI * r;
+
+    if (!slices.length || totalAmount <= 0) {
+      return `
+        <svg class="dash-donut-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#E2E8F0" stroke-width="18"></circle>
+        </svg>
+        <div class="dash-donut-center">
+          <span class="dash-donut-center-lbl">${escapeHtml(centerLabel)}</span>
+          <span class="dash-donut-center-val">¥0</span>
+        </div>
+      `;
+    }
+
+    let offset = 0;
+    const segs = slices.map((s) => {
+      const len = (s.amount / totalAmount) * circ;
+      const dashLen = Math.max(0.5, len - (slices.length > 1 ? 1.2 : 0));
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${escapeHtml(s.color)}" stroke-width="18" stroke-dasharray="${dashLen.toFixed(2)} ${(circ - dashLen).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"></circle>`;
+      offset += len;
+      return seg;
+    }).join('');
+
+    return `
+      <svg class="dash-donut-svg" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#F1F5F9" stroke-width="18"></circle>
+        ${segs}
+      </svg>
+      <div class="dash-donut-center">
+        <span class="dash-donut-center-lbl">${escapeHtml(centerLabel)}</span>
+        <span class="dash-donut-center-val">¥${Math.round(totalAmount).toLocaleString()}</span>
+      </div>
+    `;
+  }
+
   async function refreshBudgetCard() {
     const monthLabel = document.getElementById('dashBudgetMonthLabel');
-    const balEl = document.getElementById('dashTotalBalance');
-    const foodEl = document.getElementById('dashMonthFoodText');
-    const fillEl = document.getElementById('dashFoodBarFill');
+    const remainLabelEl = document.getElementById('dashRemainLabel');
+    const remainPillEl = document.getElementById('dashRemainStatusPill');
+    const remainNumEl = document.getElementById('dashBudgetRemainNum');
+    const fillEl = document.getElementById('dashBudgetBarFill');
+    const pctEl = document.getElementById('dashBudgetPctText');
     const subEl = document.getElementById('dashMonthExpenseSub');
+    const donutWrap = document.getElementById('dashExpenseDonutWrap');
+    const legendEl = document.getElementById('dashExpenseLegend');
+
+    document.querySelectorAll('[data-budget-scope]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.budgetScope === homeBudgetScope);
+    });
 
     const now = new Date();
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -918,41 +986,159 @@
     }
 
     const kSet = loadKakeiSettingsObj();
-    const budget = Number(kSet.monthlyBudget) || 0;
+    const budget = Math.max(0, Math.round(Number(kSet.monthlyBudget) || 0));
 
     if (!kStore || !Array.isArray(kStore.accounts)) {
-      if (balEl) balEl.textContent = '¥---';
-      if (foodEl) foodEl.textContent = budget > 0 ? `予算 ¥${Math.round(budget).toLocaleString()}` : 'データ未コピー';
-      if (subEl) subEl.textContent = budget > 0 ? '今月の支出：¥0（設定から本番コピー可）' : '設定（⚙️）から本番データをコピーできます';
-      if (fillEl) fillEl.style.width = '0%';
+      if (remainLabelEl) remainLabelEl.textContent = budget > 0 ? '今月の予算残り' : '今月の予算';
+      if (remainNumEl) {
+        remainNumEl.textContent = budget > 0 ? `¥${budget.toLocaleString()}` : '未設定';
+        remainNumEl.className = 'dash-balance-num';
+      }
+      if (remainPillEl) remainPillEl.hidden = true;
+      if (fillEl) {
+        fillEl.style.width = '0%';
+        fillEl.className = 'dash-bar-fill';
+      }
+      if (pctEl) pctEl.textContent = '0%';
+      if (subEl) subEl.textContent = budget > 0 ? `支出：¥0 ／ 予算 ¥${budget.toLocaleString()}` : '右上の「予算設定」から今月の予算を指定できます';
+      if (donutWrap) donutWrap.innerHTML = buildExpenseDonutHtml([], 0, '支出');
+      if (legendEl) legendEl.innerHTML = '<span class="dash-muted">支出データはまだありません</span>';
       return;
     }
 
-    const totalBal = kStore.accounts.reduce((sum, a) => {
-      if (!a || a.type === 'credit_card' || a.type === 'reserve') return sum;
-      return sum + (Number(a.balance) || 0);
-    }, 0);
-
-    let monthFood = 0;
-    let monthTotal = 0;
-    (kStore.transactions || []).forEach((t) => {
-      if (!t || t.type !== 'expense' || t.excludeFromBudget || t.reserveAllocation) return;
-      if (String(t.date || '').slice(0, 7) !== ym) return;
-      const amt = Number(t.amount) || 0;
-      monthTotal += amt;
-      if (t.category === '食費') monthFood += amt;
+    const startDate = kStore.aggregationStartDate ? String(kStore.aggregationStartDate).slice(0, 10) : '';
+    const catColorMap = new Map();
+    (kStore.categoryGroups || []).forEach((cg) => {
+      if (cg && cg.name && cg.color) catColorMap.set(cg.name, cg.color);
     });
 
-    if (balEl) balEl.textContent = `¥${Math.round(totalBal).toLocaleString()}`;
-    if (foodEl) foodEl.textContent = `今月の食費 ¥${Math.round(monthFood).toLocaleString()}`;
-    if (subEl) {
-      subEl.textContent = budget > 0
-        ? `今月の支出：¥${Math.round(monthTotal).toLocaleString()} ／ 予算 ¥${Math.round(budget).toLocaleString()}`
-        : `今月の支出合計：¥${Math.round(monthTotal).toLocaleString()}`;
+    let variableExpense = 0;
+    let fixedExpense = 0;
+    const byCatVariable = {};
+    const byCatAll = {};
+
+    (kStore.transactions || []).forEach((t) => {
+      if (!t || t.type !== 'expense' || t.excludeFromBudget) return;
+      const d = String(t.date || '').slice(0, 10);
+      if (d.slice(0, 7) !== ym) return;
+      if (startDate && d < startDate) return;
+      if (isKakeiReserveAllocTx(t, kStore.accounts)) return;
+
+      const amt = Number(t.amount) || 0;
+      if (amt <= 0) return;
+      const cat = t.category || 'その他';
+      byCatAll[cat] = (byCatAll[cat] || 0) + amt;
+
+      if (isKakeiFixedTx(t)) {
+        fixedExpense += amt;
+      } else {
+        variableExpense += amt;
+        byCatVariable[cat] = (byCatVariable[cat] || 0) + amt;
+      }
+    });
+
+    const totalAllExpense = variableExpense + fixedExpense;
+    const isAllScope = homeBudgetScope === 'all';
+    const shownExpense = isAllScope ? totalAllExpense : variableExpense;
+    const shownByCat = isAllScope ? byCatAll : byCatVariable;
+
+    // 予算残額（指定した変動費予算からの残額。全支出表示時も変動費予算残額＋内訳が分かるように表示）
+    const remain = budget - variableExpense;
+    const ratio = budget > 0 ? Math.round((variableExpense / budget) * 100) : 0;
+    const clampedBar = budget > 0 ? Math.min(100, Math.max(0, ratio)) : 0;
+
+    if (remainLabelEl) {
+      remainLabelEl.textContent = budget > 0
+        ? (isAllScope ? '変動費予算の残り' : '今月の予算残り')
+        : '今月の支出（予算未設定）';
     }
-    const denom = budget > 0 ? budget : monthTotal;
-    const pct = denom > 0 ? Math.min(100, Math.round(((budget > 0 ? monthTotal : monthFood) / denom) * 100)) : 0;
-    if (fillEl) fillEl.style.width = `${pct}%`;
+
+    if (remainNumEl) {
+      if (budget > 0) {
+        const sign = remain < 0 ? '-' : '';
+        remainNumEl.textContent = `${sign}¥${Math.abs(Math.round(remain)).toLocaleString()}`;
+        remainNumEl.className = 'dash-balance-num' + (remain < 0 ? ' is-over' : ratio >= 80 ? ' is-warn' : '');
+      } else {
+        remainNumEl.textContent = `¥${Math.round(shownExpense).toLocaleString()}`;
+        remainNumEl.className = 'dash-balance-num';
+      }
+    }
+
+    if (remainPillEl) {
+      if (budget > 0 && remain < 0) {
+        remainPillEl.hidden = false;
+        remainPillEl.className = 'dash-remain-pill';
+        remainPillEl.textContent = `予算超過 +¥${Math.abs(Math.round(remain)).toLocaleString()}`;
+      } else if (budget > 0 && ratio >= 80) {
+        remainPillEl.hidden = false;
+        remainPillEl.className = 'dash-remain-pill warn';
+        remainPillEl.textContent = `残り ${Math.max(0, 100 - ratio)}%`;
+      } else {
+        remainPillEl.hidden = true;
+      }
+    }
+
+    if (fillEl) {
+      fillEl.style.width = `${clampedBar}%`;
+      fillEl.className = 'dash-bar-fill' + (budget > 0 && remain < 0 ? ' is-over' : ratio >= 80 ? ' is-warn' : '');
+    }
+    if (pctEl) pctEl.textContent = budget > 0 ? `${ratio}%` : '--%';
+
+    if (subEl) {
+      if (budget > 0) {
+        subEl.textContent = isAllScope
+          ? `変動費 ¥${Math.round(variableExpense).toLocaleString()} ＋ 固定費 ¥${Math.round(fixedExpense).toLocaleString()} ／ 予算 ¥${budget.toLocaleString()}`
+          : `変動費支出 ¥${Math.round(variableExpense).toLocaleString()} ／ 予算 ¥${budget.toLocaleString()}`;
+      } else {
+        subEl.textContent = isAllScope
+          ? `変動費 ¥${Math.round(variableExpense).toLocaleString()} ＋ 固定費 ¥${Math.round(fixedExpense).toLocaleString()}（右上の予算設定から指定可）`
+          : '右上の「予算設定」から今月の予算を指定できます';
+      }
+    }
+
+    // カテゴリ別円グラフ用データ（上位5件＋その他）
+    const sortedEntries = Object.entries(shownByCat)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    const slices = [];
+    let otherSum = 0;
+    sortedEntries.forEach(([name, amount], idx) => {
+      if (idx < 5) {
+        const color = catColorMap.get(name) || FALLBACK_CHART_COLORS[idx % FALLBACK_CHART_COLORS.length];
+        slices.push({ name, amount, color });
+      } else {
+        otherSum += amount;
+      }
+    });
+    if (otherSum > 0) {
+      slices.push({ name: 'その他', amount: otherSum, color: '#94A3B8' });
+    }
+
+    if (donutWrap) {
+      donutWrap.innerHTML = buildExpenseDonutHtml(slices, shownExpense, isAllScope ? '全支出' : '変動費');
+    }
+
+    if (legendEl) {
+      if (slices.length === 0) {
+        legendEl.innerHTML = `<span class="dash-muted">${isAllScope ? '今月の支出はまだありません' : '今月の変動費支出はまだありません'}</span>`;
+      } else {
+        legendEl.innerHTML = slices.map((s) => {
+          const p = shownExpense > 0 ? Math.round((s.amount / shownExpense) * 100) : 0;
+          return `
+            <div class="dash-legend-row">
+              <div class="dash-legend-left">
+                <span class="dash-legend-dot" style="background:${escapeHtml(s.color)};"></span>
+                <span class="dash-legend-name">${escapeHtml(s.name)}</span>
+              </div>
+              <div class="dash-legend-right">
+                ¥${Math.round(s.amount).toLocaleString()}<span class="dash-legend-pct">${p}%</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
   }
 
   async function refreshGasSummaryCards(cfg) {
@@ -2014,6 +2200,27 @@
 
     const dashBudgetTapArea = document.getElementById('dashBudgetTapArea');
     if (dashBudgetTapArea) dashBudgetTapArea.addEventListener('click', () => switchTab('kakeibo'));
+    document.querySelectorAll('[data-budget-scope]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        homeBudgetScope = btn.dataset.budgetScope === 'all' ? 'all' : 'variable';
+        refreshBudgetCard();
+      });
+    });
+    const dashEditBudgetBtn = document.getElementById('dashEditBudgetBtn');
+    if (dashEditBudgetBtn) {
+      dashEditBudgetBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await openSettingsModal();
+        const acc = document.getElementById('hubSettingsKakeiboAcc');
+        if (acc) {
+          acc.open = true;
+          acc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        const inp = document.getElementById('hubMonthlyBudgetInput');
+        if (inp) setTimeout(() => inp.focus(), 180);
+      });
+    }
     const dashQuickInputBtn = document.getElementById('dashQuickInputBtn');
     if (dashQuickInputBtn) dashQuickInputBtn.addEventListener('click', () => sendToFrame('kakeibo', { type: 'hub:kakeibo-action', action: 'open-input' }, true));
     const dashQuickReceiptBtn = document.getElementById('dashQuickReceiptBtn');

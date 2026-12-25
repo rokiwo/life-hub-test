@@ -585,42 +585,105 @@ body {
   text-overflow: ellipsis;
 }
 
-/* 家計カード */
-.dash-balance-row {
+/* 家計カード（予算残り＋カテゴリ別支出円グラフ） */
+.dash-budget-head-right {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dash-scope-seg {
+  display: inline-flex;
+  background: #F1F5F9;
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.dash-scope-btn {
+  border: none;
+  background: transparent;
+  color: #64748B;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dash-scope-btn.active {
+  background: #FFFFFF;
+  color: var(--hub-accent-text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.dash-remain-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.dash-remain-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .dash-balance-label {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   color: #64748B;
 }
 
+.dash-remain-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FFE4E6;
+  color: #BE123C;
+  white-space: nowrap;
+}
+
+.dash-remain-pill.warn {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
 .dash-balance-num {
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 900;
   color: #0F172A;
   letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 2px 0 6px;
 }
 
-.dash-budget-pill {
+.dash-balance-num.is-over {
+  color: #E11D48;
+}
+
+.dash-balance-num.is-warn {
+  color: #D97706;
+}
+
+.dash-budget-bar-wrap {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: var(--hub-accent-soft);
-  border-radius: 12px;
-  padding: 9px 12px;
+  gap: 8px;
 }
 
-.dash-food-text {
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--hub-accent-text);
+.dash-budget-pct {
+  font-size: 11px;
+  font-weight: 900;
+  color: #475569;
+  min-width: 34px;
+  text-align: right;
   white-space: nowrap;
 }
 
@@ -628,7 +691,7 @@ body {
   flex: 1 1 auto;
   height: 8px;
   border-radius: 999px;
-  background: var(--hub-accent-border);
+  background: #E2E8F0;
   overflow: hidden;
   min-width: 60px;
 }
@@ -638,6 +701,123 @@ body {
   border-radius: 999px;
   background: var(--hub-fab-grad);
   transition: width 0.3s ease;
+}
+
+.dash-bar-fill.is-warn {
+  background: linear-gradient(90deg, #F59E0B, #EA580C);
+}
+
+.dash-bar-fill.is-over {
+  background: linear-gradient(90deg, #F43F5E, #E11D48);
+}
+
+.dash-donut-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dash-donut-wrap {
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dash-donut-svg {
+  width: 112px;
+  height: 112px;
+  display: block;
+}
+
+.dash-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 12px;
+}
+
+.dash-donut-center-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #64748B;
+  line-height: 1.1;
+}
+
+.dash-donut-center-val {
+  font-size: 12px;
+  font-weight: 900;
+  color: #0F172A;
+  line-height: 1.25;
+  margin-top: 1px;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-donut-legend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dash-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.dash-legend-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dash-legend-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-legend-right {
+  flex-shrink: 0;
+  font-weight: 800;
+  color: #0F172A;
+  white-space: nowrap;
+}
+
+.dash-legend-pct {
+  color: #94A3B8;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 3px;
 }
 
 .dash-sub-note {
