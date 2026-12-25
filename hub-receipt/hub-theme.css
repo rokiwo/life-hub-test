@@ -93,3 +93,12 @@ body {
   color: #64748B;
   line-height: 1.5;
 }
+
+/* iPhone (iOS Safari / PWA) 自動ズーム防止 */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

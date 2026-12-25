@@ -13,7 +13,7 @@ const SRC_PAIRCAL = path.join(userHome, 'OneDrive', 'デスクトップ', 'futar
 
 const PROD_RECIPE_GAS_URL = 'https://script.google.com/macros/s/AKfycbyY3xqAnhJdvk9gd8Tf1ZU36cp_764ChF9tW7ZGlg8jK5a6y8-9Ssi4EcfB5UfA_dfBCQ/exec';
 const TEST_GAS_URL = 'https://script.google.com/macros/s/AKfycbwHyGAjVy_1x85y_WChyaYBeE-HNHaqof8jp2tkBZX-py_EjySIpVw25eTEEutVn8ctSQ/exec';
-const TEST_APP_VERSION = 'v7.2.0';
+const TEST_APP_VERSION = 'v7.5.0';
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -51,7 +51,7 @@ function mustReplace(txt, target, replacement, label) {
   copyBin(path.join(SRC_RECEIPT, 'icon.svg'), path.join(out, 'icon.svg'));
 }
 
-// 2. KakeiFlow (TEST isolated + IndexedDB-first persistence to prevent localStorage 5MB QuotaExceededError)
+// 2. KakeiFlow (TEST isolated + per-owner storage separation + Hub-embed v7.4.1 UI + IDB-first persistence)
 {
   const out = path.join(rootDir, 'apps', 'kakeibo');
   ensureDir(out);
@@ -63,13 +63,144 @@ function mustReplace(txt, target, replacement, label) {
       .replaceAll('KakeiFlowBackupDB', 'TEST_KakeiFlowBackupDB')
       .replaceAll(PROD_RECIPE_GAS_URL, TEST_GAS_URL);
 
+  const hubEmbedCss = `
+/* Hub統合埋め込みモード（二重ボトムバー廃止・上部固定セグメント・余裕ある余白） */
+.kf-shell.kf-hub-embed {
+  max-width: 100%;
+  padding-bottom: 52px;
+}
+.kf-shell.kf-hub-embed .kf-main {
+  padding-top: 104px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.kf-shell.kf-hub-embed.kf-hub-input .kf-main {
+  padding-top: 60px;
+}
+.kf-header.kf-header-hub {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 35;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 14px 10px;
+  background: rgba(243, 246, 250, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(203, 213, 225, 0.75);
+}
+.kf-hub-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kf-hub-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--navy);
+  letter-spacing: -0.01em;
+}
+.kf-hub-back-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.kf-hub-receipt-pill {
+  border: 1px solid #A7F3D0;
+  background: #ECFDF5;
+  color: #047857;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kf-hub-receipt-pill:active {
+  transform: scale(0.95);
+}
+.kf-hub-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  background: #E5EBF3;
+  padding: 3px;
+  border-radius: 12px;
+}
+.kf-hub-seg-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 7px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kf-hub-seg-btn.active {
+  background: #FFFFFF;
+  color: var(--navy);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+/* Main Content */`;
+
   copyText(path.join(SRC_KAKEIBO, 'index.html'), path.join(out, 'index.html'), (txt) => {
     let outTxt = isolateCommon(txt);
 
-    // Unified hub handles receipt review in one place (apps/receipt), so remove duplicate split-review script
+    // Unified hub handles receipt review in one place (apps/receipt)
     outTxt = outTxt.replace(/<script\s+src="\.\/receipt-gas-sync\.js[^"]*"><\/script>/g, '<!-- Unified receipt flow handled by hub -->');
 
-    // 2a. Avoid overwriting TEST_KakeiFlowBackupDB with empty defaults before IDB recovery runs
+    // Hub-embed CSS
+    outTxt = mustReplace(outTxt, `/* Main Content */`, hubEmbedCss, 'kakeibo hub-embed CSS');
+
+    // Per-owner KakeiFlow storage separation (yuto <-> saya invisible even on same phone!)
+    outTxt = mustReplace(
+      outTxt,
+      `  const STORE_KEY_PRIMARY = 'TEST_kakeiflow_store_data_permanent';
+  const STORE_KEY_LEGACY = 'TEST_kakeiflow_store_data_v6';
+  const STORE_SEARCH_KEYS = [
+    'TEST_kakeiflow_store_data_permanent',
+    'TEST_kakeiflow_store_data_v6',
+    'TEST_kakeiflow_store_data_v5',
+    'TEST_kakeiflow_store_data_v4',
+    'TEST_kakeiflow_store_data_v3',
+    'TEST_kakeiflow_store_data_v2',
+    'TEST_kakeiflow_store_data_v1',
+    'kakeiflow_store_data'
+  ];`,
+      `  const __TEST_OWNER__ = (function () {
+    try {
+      const c = JSON.parse(localStorage.getItem('TEST_life_hub_config_v1') || '{}');
+      return c && c.owner === 'saya' ? 'saya' : 'yuto';
+    } catch (e) { return 'yuto'; }
+  })();
+  if (typeof window !== 'undefined') window.__TEST_KAKEI_OWNER__ = __TEST_OWNER__;
+  const IDB_STORE_KEY = 'latest_store_' + __TEST_OWNER__;
+  const STORE_KEY_PRIMARY = 'TEST_kakeiflow_store_data_permanent_' + __TEST_OWNER__;
+  const STORE_KEY_LEGACY = 'TEST_kakeiflow_store_data_v6_' + __TEST_OWNER__;
+  const STORE_SEARCH_KEYS = [STORE_KEY_PRIMARY];`,
+      'kakeibo per-owner storage isolation'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `            const getReq = tx.objectStore(IDB_STORE).get('latest_store');`,
+      `            const getReq = tx.objectStore(IDB_STORE).get(IDB_STORE_KEY);`,
+      'kakeibo per-owner IDB recovery key'
+    );
+
     outTxt = mustReplace(
       outTxt,
       `    saveStore(store, st);`,
@@ -77,7 +208,6 @@ function mustReplace(txt, target, replacement, label) {
       'kakeibo loadAndInitializeStore saveStore guard'
     );
 
-    // 2b. Make saveStore persist to IndexedDB FIRST (zero 5MB quota risk) & skip redundant _v6 / auto-backups in test mode
     outTxt = mustReplace(
       outTxt,
       `  function saveStore(store, storage) {
@@ -96,7 +226,7 @@ function mustReplace(txt, target, replacement, label) {
   }`,
       `  function saveStore(store, storage) {
     if (typeof window !== 'undefined') window.__TEST_KAKEI_STORE__ = store;
-    mirrorToIndexedDB('latest_store', store);
+    mirrorToIndexedDB(IDB_STORE_KEY, store);
     const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!st) return true;
     try {
@@ -110,7 +240,158 @@ function mustReplace(txt, target, replacement, label) {
       'kakeibo saveStore IDB-first'
     );
 
-    // 2c. Keep in-memory reference synced on startup & receipt updates
+    // Hub-embed JS hooks (v7.4.1 seamless 1-row nav & parent postMessage bridge)
+    outTxt = mustReplace(
+      outTxt,
+      `  function armHomeHistoryEntry() {
+    if (state.showExitConfirm) return;`,
+      `  const IS_HUB_EMBED = (typeof window !== 'undefined' && window.self !== window.top);
+
+  function armHomeHistoryEntry() {
+    if (IS_HUB_EMBED || state.showExitConfirm) return;`,
+      'kakeibo IS_HUB_EMBED flag'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `  function pushNavState() {
+    if (typeof window === 'undefined' || !window.history || !window.history.pushState) return;`,
+      `  function pushNavState() {
+    if (IS_HUB_EMBED) return;
+    if (typeof window === 'undefined' || !window.history || !window.history.pushState) return;`,
+      'kakeibo pushNavState embed guard'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `  function replaceNavState() {
+    if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;`,
+      `  function replaceNavState() {
+    if (IS_HUB_EMBED) return;
+    if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;`,
+      'kakeibo replaceNavState embed guard'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `    replaceNavState();
+    render();
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  function commitSettings(nextSettings, toastMsg) {
+    state.settings = nextSettings;
+    StoreAPI.saveSettings(state.settings);
+    replaceNavState();
+    render();
+    if (toastMsg) showToast(toastMsg);
+  }`,
+      `    replaceNavState();
+    render();
+    if (toastMsg) showToast(toastMsg);
+    if (IS_HUB_EMBED) {
+      try { window.parent.postMessage({ type: 'life-hub:kakeibo-updated' }, '*'); } catch (e) {}
+    }
+  }
+
+  function commitSettings(nextSettings, toastMsg) {
+    state.settings = nextSettings;
+    StoreAPI.saveSettings(state.settings);
+    replaceNavState();
+    render();
+    if (toastMsg) showToast(toastMsg);
+    if (IS_HUB_EMBED) {
+      try { window.parent.postMessage({ type: 'life-hub:kakeibo-updated' }, '*'); } catch (e) {}
+    }
+  }`,
+      'kakeibo commitStore/Settings parent notify'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `  function renderHeader() {
+    const showMonth = state.activeTab === 'home' || state.activeTab === 'ledger';
+    return (`,
+      `  function renderHeader() {
+    const showMonth = state.activeTab === 'home' || state.activeTab === 'ledger';
+    if (IS_HUB_EMBED) {
+      const inv = Investments.getInvestmentSummary(state.store);
+      const ui = getUiPrefs();
+      const showFriDot = (ui.showNisa || ui.showIdeco) && inv.needsFridayPrompt;
+      const isInput = state.activeTab === 'input';
+      return (
+        '<header class="kf-header kf-header-hub">' +
+          '<div class="kf-hub-top-row">' +
+            (isInput
+              ? '<button type="button" class="kf-hub-back-btn" data-action="go-tab" data-tab="home">‹ 戻る</button>' +
+                '<span class="kf-hub-title">かんたん記帳</span>'
+              : (showMonth
+                  ? '<div class="kf-month-pill">' +
+                      '<button type="button" data-action="shift-month" data-delta="-1" aria-label="前月">‹</button>' +
+                      '<span class="num">' + esc(fmtMonthJP(state.selectedMonth)) + '</span>' +
+                      '<button type="button" data-action="shift-month" data-delta="1" aria-label="翌月">›</button>' +
+                    '</div>'
+                  : '<span class="kf-hub-title">' + esc(getTabTitle(state.activeTab)) + '</span>')) +
+            '<button type="button" class="kf-hub-receipt-pill" data-action="hub-open-receipt">📷 レシート</button>' +
+          '</div>' +
+          (!isInput
+            ? '<div class="kf-hub-seg" role="tablist">' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'home' ? 'active' : '') + '" data-action="go-tab" data-tab="home">サマリー</button>' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'ledger' ? 'active' : '') + '" data-action="go-tab" data-tab="ledger">明細</button>' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'accounts' ? 'active' : '') + '" data-action="go-tab" data-tab="accounts">' + (showFriDot ? '● ' : '') + '口座・資産</button>' +
+                '<button type="button" class="kf-hub-seg-btn ' + (state.activeTab === 'menu' ? 'active' : '') + '" data-action="go-tab" data-tab="menu">管理</button>' +
+              '</div>'
+            : '') +
+        '</header>'
+      );
+    }
+    return (`,
+      'kakeibo hub-embed renderHeader'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `  function renderNav() {
+    const inv = Investments.getInvestmentSummary(state.store);`,
+      `  function renderNav() {
+    if (IS_HUB_EMBED) return '';
+    const inv = Investments.getInvestmentSummary(state.store);`,
+      'kakeibo hub-embed hide bottom nav'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `    root.innerHTML =
+      '<div class="kf-shell">' +`,
+      `    root.innerHTML =
+      '<div class="kf-shell' + (IS_HUB_EMBED ? ' kf-hub-embed' : '') + (IS_HUB_EMBED && state.activeTab === 'input' ? ' kf-hub-input' : '') + '">' +`,
+      'kakeibo hub-embed shell class'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `    } else if (action === 'go-tab') {`,
+      `    } else if (action === 'hub-open-receipt') {
+      if (IS_HUB_EMBED) {
+        try { window.parent.postMessage({ type: 'life-hub:open-receipt' }, '*'); } catch (e) {}
+      }
+    } else if (action === 'go-tab') {`,
+      'kakeibo hub-open-receipt action'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
+      `    } else if (action === 'open-gas-modal') {
+      if (typeof window.openKakeiGasSyncModal === 'function') {`,
+      `    } else if (action === 'open-gas-modal') {
+      if (IS_HUB_EMBED) {
+        try { window.parent.postMessage({ type: 'life-hub:open-receipt' }, '*'); } catch (e) {}
+        return;
+      }
+      if (typeof window.openKakeiGasSyncModal === 'function') {`,
+      'kakeibo open-gas-modal embed redirect'
+    );
+
     outTxt = mustReplace(
       outTxt,
       `    const res = StoreAPI.loadAndInitializeStore(undefined, undefined, { starterMode: starterMode });
@@ -123,13 +404,69 @@ function mustReplace(txt, target, replacement, label) {
 
     outTxt = mustReplace(
       outTxt,
+      `    document.addEventListener('pointerdown', armHomeHistoryEntry, { passive: true });
+    document.addEventListener('click', handleClick);
+    document.addEventListener('submit', handleSubmit);
+    window.addEventListener('popstate', handlePopState);
+    initHistoryGuard();`,
+      `    if (!IS_HUB_EMBED) {
+      document.addEventListener('pointerdown', armHomeHistoryEntry, { passive: true });
+      window.addEventListener('popstate', handlePopState);
+      initHistoryGuard();
+    }
+    document.addEventListener('click', handleClick);
+    document.addEventListener('submit', handleSubmit);
+
+    if (IS_HUB_EMBED) {
+      window.addEventListener('message', function (ev) {
+        const msg = ev && ev.data;
+        if (!msg || msg.type !== 'hub:kakeibo-action') return;
+        if (msg.action === 'open-input') {
+          stopVoiceInput();
+          state.activeTab = 'input';
+          state.modal = null;
+          if (!String(state.inputForm.amount || '').trim()) {
+            state.inputForm.fromAccountId = getDefaultFromAccountId();
+            state.inputForm.toAccountId = getDefaultBankId();
+            state.inputForm.linkedReserveId = '';
+            state.inputForm.linkedReserveTouched = false;
+          }
+          render();
+          window.scrollTo(0, 0);
+        } else if (msg.action === 'open-tab' && msg.tab) {
+          state.activeTab = msg.tab;
+          state.modal = null;
+          render();
+          window.scrollTo(0, 0);
+        } else if (msg.action === 'open-modal' && msg.modal) {
+          state.modal = { type: msg.modal };
+          render();
+        } else if (msg.action === 'open-annual') {
+          const yr = Number(String(state.selectedMonth || '').slice(0, 4)) || Number(CardBilling.todayYMD().slice(0, 4));
+          state.selectedYear = yr;
+          state.modal = { type: 'annual-summary' };
+          render();
+        } else if (msg.action === 'sync-budget') {
+          state.settings = Object.assign({}, state.settings, { monthlyBudget: Number(msg.monthlyBudget) || 0 });
+          StoreAPI.saveSettings(state.settings);
+          render();
+        }
+      });
+    }`,
+      'kakeibo hub-embed message bridge'
+    );
+
+    outTxt = mustReplace(
+      outTxt,
       `    window.addEventListener('kakeiflow:store-updated', function () {
       const refreshed = StoreAPI.loadAndInitializeStore();
       state.store = refreshed.store;
       state.settings = StoreAPI.loadSettings();
       render();
       showToast('🧾 レシート明細を反映しました');
-    });`,
+    });
+
+    render();`,
       `    window.addEventListener('kakeiflow:store-updated', function () {
       if (window.__TEST_KAKEI_STORE__ && Array.isArray(window.__TEST_KAKEI_STORE__.accounts)) {
         state.store = window.__TEST_KAKEI_STORE__;
@@ -141,11 +478,15 @@ function mustReplace(txt, target, replacement, label) {
       state.settings = StoreAPI.loadSettings();
       render();
       showToast('🧾 レシート明細を反映しました');
-    });`,
-      'kakeibo store-updated listener'
+    });
+
+    render();
+    if (IS_HUB_EMBED) {
+      try { window.parent.postMessage({ type: 'life-hub:kakeibo-ready' }, '*'); } catch (e) {}
+    }`,
+      'kakeibo store-updated & ready'
     );
 
-    // 2d. Auto-recover silently from TEST_KakeiFlowBackupDB (no window.confirm, works even with 0 transactions)
     outTxt = mustReplace(
       outTxt,
       `    if (!starterMode && !res.hadExistingData && typeof StoreAPI.tryRecoverFromIndexedDB === 'function') {
@@ -163,7 +504,7 @@ function mustReplace(txt, target, replacement, label) {
         if (idbStore && Array.isArray(idbStore.accounts) && idbStore.accounts.length > 0) {
           const recovered = StoreAPI.normalizeImportedStore(idbStore, CardBilling.todayYMD());
           window.__TEST_KAKEI_STORE__ = recovered;
-          commitStore(recovered, '✅ テスト用家計簿データ（IndexedDB）を読み込みました');
+          commitStore(recovered, '✅ テスト用家計簿データを読み込みました');
         }
       }).catch(function () {});
     }`,
@@ -173,97 +514,12 @@ function mustReplace(txt, target, replacement, label) {
     return outTxt;
   });
 
-  copyText(path.join(SRC_KAKEIBO, 'receipt-gas-sync.js'), path.join(out, 'receipt-gas-sync.js'), (txt) => {
-    let outTxt = isolateCommon(txt);
-
-    outTxt = mustReplace(
-      outTxt,
-      `  function saveKakeiSettings(patch) {
-    const cur = getKakeiSettings();
-    const next = Object.assign({}, cur, patch);
-    const encoded = btoa(encodeURIComponent(JSON.stringify(next)));
-    localStorage.setItem('TEST_kakeiflow_secure_settings_permanent', encoded);
-    localStorage.setItem('TEST_kakeiflow_secure_settings_v6', encoded);
-    return next;
-  }
-
-  function getKakeiStore() {
-    for (const k of STORE_KEYS) {
-      const raw = localStorage.getItem(k);
-      if (raw) {
-        try { return JSON.parse(raw); } catch (e) {}
-      }
-    }
-    return null;
-  }
-
-  function saveKakeiStore(store) {
-    const raw = JSON.stringify(store);
-    localStorage.setItem('TEST_kakeiflow_store_data_permanent', raw);
-    localStorage.setItem('TEST_kakeiflow_store_data_v6', raw);
-  }`,
-      `  function saveKakeiSettings(patch) {
-    const cur = getKakeiSettings();
-    const next = Object.assign({}, cur, patch);
-    const encoded = btoa(encodeURIComponent(JSON.stringify(next)));
-    try { localStorage.setItem('TEST_kakeiflow_secure_settings_permanent', encoded); } catch (e) {}
-    return next;
-  }
-
-  function getKakeiStore() {
-    if (window.__TEST_KAKEI_STORE__ && Array.isArray(window.__TEST_KAKEI_STORE__.accounts)) {
-      return window.__TEST_KAKEI_STORE__;
-    }
-    for (const k of STORE_KEYS) {
-      const raw = localStorage.getItem(k);
-      if (raw) {
-        try { return JSON.parse(raw); } catch (e) {}
-      }
-    }
-    return null;
-  }
-
-  function saveKakeiStore(store) {
-    window.__TEST_KAKEI_STORE__ = store;
-    if (window.KFStore && typeof window.KFStore.saveStore === 'function') {
-      window.KFStore.saveStore(store);
-      return;
-    }
-    try {
-      localStorage.setItem('TEST_kakeiflow_store_data_permanent', JSON.stringify(store));
-    } catch (e) {}
-  }`,
-      'kakeibo receipt-gas-sync IDB-safe store'
-    );
-
-    return outTxt;
-  });
-
   copyBin(path.join(SRC_KAKEIBO, 'icon-192.png'), path.join(out, 'icon-192.png'));
 }
 
-// 3. Recipe Book (TEST isolated)
-{
-  const out = path.join(rootDir, 'apps', 'recipe');
-  ensureDir(out);
-  const isolateRecipe = (txt) =>
-    txt
-      .replaceAll('oishikattaFridge.settings.v1', 'TEST_oishikattaFridge.settings.v1')
-      .replaceAll('oishikattaFridge.cache.v1', 'TEST_oishikattaFridge.cache.v1')
-      .replaceAll(PROD_RECIPE_GAS_URL, TEST_GAS_URL);
+// 3. Recipe Book: Keep hub-embedded apps/recipe/ intact (do not clobber v7.4.x Hub embed UI)
 
-  copyText(path.join(SRC_RECIPE, 'index.html'), path.join(out, 'index.html'), (txt) =>
-    txt
-      .replace(/navigator\.serviceWorker\.register\([^)]*\)/g, 'Promise.resolve({ update: () => Promise.resolve() })')
-      .replace(/<script\s+src="\.\/receipt-review\.js[^"]*"><\/script>/g, '<!-- Unified receipt flow handled by hub -->')
-  );
-  copyText(path.join(SRC_RECIPE, 'styles.css'), path.join(out, 'styles.css'));
-  copyText(path.join(SRC_RECIPE, 'app.js'), path.join(out, 'app.js'), isolateRecipe);
-  copyText(path.join(SRC_RECIPE, 'receipt-review.js'), path.join(out, 'receipt-review.js'), isolateRecipe);
-  copyBin(path.join(SRC_RECIPE, 'icon.svg'), path.join(out, 'icon.svg'));
-}
-
-// 4. PairCal (TEST isolated + block production Gist writes)
+// 4. PairCal (TEST isolated + block production Gist writes + preserve hub-bridge.js)
 {
   const out = path.join(rootDir, 'apps', 'paircal');
   ensureDir(out);
@@ -285,6 +541,7 @@ function mustReplace(txt, target, replacement, label) {
       .replaceAll('futarical_', 'TEST_futarical_')
       .replaceAll('paircal_', 'TEST_paircal_')
       .replace('<head>', '<head>\n' + gistSafetyGuard)
+      .replace('</body>', `  <script src="./hub-bridge.js?v=${TEST_APP_VERSION.slice(1)}"></script>\n</body>`)
   );
   copyBin(path.join(SRC_PAIRCAL, 'icon-192.png'), path.join(out, 'icon-192.png'));
 }
@@ -345,6 +602,8 @@ function cloneProdSheetsToTest_(prodId) {
   });
 
   SpreadsheetApp.flush();
+  // コピー直後に旧結合カテゴリも9単一カテゴリへ自動正規化
+  migrateLegacyMasterCategories_();
   invalidateRequestMasterCache_();
   return { copied: counts, testSpreadsheetName: testSs.getName() };
 }
@@ -367,4 +626,4 @@ function cloneProdSheetsToTest_(prodId) {
   });
 }
 
-console.log(`Synced and fully isolated all 4 apps + test GAS (${TEST_APP_VERSION}) into life-hub-test!`);
+console.log(`Synced and fully isolated all apps + test GAS (${TEST_APP_VERSION}) into life-hub-test!`);

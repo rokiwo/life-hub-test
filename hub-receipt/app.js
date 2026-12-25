@@ -109,11 +109,56 @@
     });
   }
 
+  function getActiveOwnerKey() {
+    state.config = loadConfig();
+    return String(state.config.owner || 'yuto').trim().toLowerCase() === 'saya' ? 'saya' : 'yuto';
+  }
+
+  function inferFridgeCatByName(rawName) {
+    const s = String(rawName || '').trim();
+    if (!s) return '野菜';
+    if (/たまご|玉子|卵|うずら/.test(s)) return '卵';
+    if (/牛乳|ミルク|チーズ|ヨーグルト|バター|マーガリン|生クリーム|ホイップ|豆乳/.test(s)) return '乳製品';
+    if (/鮭|さけ|サーモン|さば|鯖|あじ|鯵|いわし|さんま|ぶり|鰤|たら|たい|まぐろ|かつお|しらす|じゃこ|えび|いか|たこ|ほたて|あさり|しじみ|かき|魚|刺身|切り身|明太子|たらこ|ツナ|シーチキン/.test(s)) return '魚';
+    if (/豆腐|とうふ|厚揚げ|油揚げ|納豆|こんにゃく|しらたき|ちくわ|かまぼこ|はんぺん|かにかま|さつま揚げ|ウインナー|ソーセージ|ハム|ベーコン|チャーシュー|サラダチキン|ミートボール|餃子|しゅうまい|キムチ|漬物|梅干し|もずく|めかぶ/.test(s)) return '加工品';
+    if (/しょうゆ|醤油|みそ|味噌|塩|砂糖|酢|みりん|酒|料理酒|油|オイル|マヨネーズ|ケチャップ|ソース|だし|つゆ|めんつゆ|ポン酢|コンソメ|鶏ガラ|こしょう|胡椒|わさび|からし|チューブ|カレールー|シチュー|ドレッシング|たれ|タレ|焼肉|オイスター|豆板醤|コチュジャン|はちみつ|ジャム|ふりかけ/.test(s)) return '調味料';
+    if (/海苔|のり|わかめ|ひじき|昆布|かつお節|ごま|胡麻|小麦粉|薄力粉|強力粉|片栗粉|パン粉|ホットケーキミックス|春雨|切り干し大根|高野豆腐|乾燥|きな粉|ナッツ/.test(s)) return '乾物';
+    if (/米|ごはん|ご飯|食パン|パン|うどん|そば|蕎麦|パスタ|スパゲッティ|ラーメン|中華麺|焼きそば|そうめん|餅|もち|シリアル|オートミール|餃子の皮/.test(s)) return '主食';
+    if (/豚|牛(?!乳)|鶏|とり|チキン|ポーク|ビーフ|ひき肉|挽肉|ミンチ|ロース|バラ|もも肉|むね肉|ささみ|手羽|カルビ|レバー|ホルモン|肉/.test(s)) return '肉';
+    return '野菜';
+  }
+
+  function normalizeFridgeCategory(rawCat, itemName) {
+    const c = String(rawCat || '').trim();
+    if (c === '肉・魚') return inferFridgeCatByName(itemName) === '魚' ? '魚' : '肉';
+    if (c === '乳製品・卵' || c === '卵・乳製品') return inferFridgeCatByName(itemName) === '卵' ? '卵' : '乳製品';
+    if (c === '野菜・きのこ') return '野菜';
+    if (c === '豆腐・加工品') return '加工品';
+    if (c === '主食・乾物') return inferFridgeCatByName(itemName) === '乾物' ? '乾物' : '主食';
+    if (FRIDGE_CATEGORIES.includes(c)) {
+      if (c === '肉' && itemName) {
+        const inf = inferFridgeCatByName(itemName);
+        if (inf !== '肉' && (inf !== '野菜' || !/豚|牛(?!乳)|鶏|とり|チキン|ポーク|ビーフ|ひき肉|挽肉|ミンチ|ロース|バラ|もも|むね|ささみ|手羽|カルビ|レバー|ホルモン|肉/.test(String(itemName)))) {
+          return inf;
+        }
+      }
+      return c;
+    }
+    return inferFridgeCatByName(itemName);
+  }
+
   async function loadKakeiStoreLocal() {
-    let store = await readIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store');
+    const owner = getActiveOwnerKey();
+    const idbKey = 'latest_store_' + owner;
+    const lsKey = 'TEST_kakeiflow_store_data_permanent_' + owner;
+    let store = await readIdbKey('TEST_KakeiFlowBackupDB', 'kv', idbKey);
     if (store && Array.isArray(store.accounts)) return store;
+    if (owner === 'yuto') {
+      const legacy = await readIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store');
+      if (legacy && Array.isArray(legacy.accounts)) return legacy;
+    }
     try {
-      const raw = localStorage.getItem('TEST_kakeiflow_store_data_permanent');
+      const raw = localStorage.getItem(lsKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.accounts)) return parsed;
@@ -205,11 +250,12 @@
     });
 
     if (addedTxs.length > 0) {
+      const owner = getActiveOwnerKey();
       store.accounts = accounts;
       store.transactions = addedTxs.concat(store.transactions);
-      await writeIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store', store);
+      await writeIdbKey('TEST_KakeiFlowBackupDB', 'kv', 'latest_store_' + owner, store);
       try {
-        localStorage.setItem('TEST_kakeiflow_store_data_permanent', JSON.stringify(store));
+        localStorage.setItem('TEST_kakeiflow_store_data_permanent_' + owner, JSON.stringify(store));
       } catch (ignore) {}
     }
 
@@ -590,6 +636,7 @@
         fWrap.innerHTML = '<div class="card-desc" style="margin-top:6px;">食品・調味料の抽出なし</div>';
       } else {
         fridgeItems.forEach((fi, fIdx) => {
+          fi.category = normalizeFridgeCategory(fi.category, fi.name);
           const row = document.createElement('div');
           row.className = 'fridge-row';
           const fCatOpts = FRIDGE_CATEGORIES.map((c) =>

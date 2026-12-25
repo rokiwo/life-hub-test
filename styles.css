@@ -1433,3 +1433,30 @@ body {
 [hidden] {
   display: none !important;
 }
+
+.shift-pill-sale {
+  background: #FFF7ED;
+  color: #C2410C;
+  border: 1px solid #FED7AA;
+}
+
+/* =========================================================
+ * iPhone (iOS) / Android 個別最適化
+ * ========================================================= */
+html.is-ios input:not([type="checkbox"]):not([type="radio"]),
+html.is-ios select,
+html.is-ios textarea {
+  font-size: 16px !important;
+}
+
+html.is-ios.is-standalone .home-header-sticky {
+  padding-top: calc(10px + env(safe-area-inset-top, 20px));
+}
+
+html.is-ios .hub-nav {
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+
+html.is-android .hub-nav {
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 4px));
+}
