@@ -1440,6 +1440,216 @@ body {
   border: 1px solid #FED7AA;
 }
 
+.dash-mini-sale {
+  background: #FFF7ED !important;
+  color: #C2410C !important;
+  border-color: #FDBA74 !important;
+}
+
+/* =========================================================
+ * 🏷️ チラシ特売タップ選択登録モーダル
+ * ========================================================= */
+.flyer-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flyer-paste-btn {
+  background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.28);
+}
+
+.flyer-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #0F172A;
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.flyer-store-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #FFF7ED;
+  border: 1px solid #FED7AA;
+  border-radius: 12px;
+}
+
+.flyer-store-lbl {
+  font-size: 12px;
+  font-weight: 900;
+  color: #9A3412;
+  white-space: nowrap;
+}
+
+.flyer-store-sel {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1.5px solid #FDBA74;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.flyer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.flyer-count-pill {
+  font-size: 12px;
+  font-weight: 900;
+  color: #EA580C;
+  background: #FFEDD5;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.flyer-toolbar-btns {
+  display: flex;
+  gap: 5px;
+}
+
+.flyer-mini-btn {
+  padding: 6px 10px !important;
+  font-size: 11px !important;
+  border-radius: 9px !important;
+}
+
+.flyer-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 44dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.flyer-date-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flyer-date-head {
+  font-size: 12px;
+  font-weight: 900;
+  color: #475569;
+  padding: 2px 4px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.flyer-pick-card {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid #E2E8F0;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+
+.flyer-pick-card:active {
+  transform: scale(0.985);
+}
+
+.flyer-pick-card.selected {
+  border-color: #F97316;
+  background: #FFF7ED;
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.15);
+}
+
+.flyer-pick-chk {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 2px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.flyer-pick-card.selected .flyer-pick-chk {
+  border-color: #F97316;
+  background: #F97316;
+}
+
+.flyer-pick-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.flyer-pick-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0F172A;
+  word-break: break-word;
+}
+
+.flyer-pick-price {
+  font-size: 12px;
+  font-weight: 800;
+  color: #C2410C;
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.flyer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #F8FAFC;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+}
+
+.flyer-opt-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #334155;
+  cursor: pointer;
+}
+
+.flyer-opt-check input {
+  width: 17px;
+  height: 17px;
+  accent-color: #F97316;
+  flex-shrink: 0;
+}
+
+.flyer-commit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* =========================================================
  * iPhone (iOS) / Android 個別最適化
  * ========================================================= */

@@ -1315,7 +1315,7 @@
   }
 
   function closeAllOverlays() {
-    const ids = ['hubManualModal', 'hubQuickSheet', 'hubSettingsModal'];
+    const ids = ['hubFlyerModal', 'hubManualModal', 'hubQuickSheet', 'hubSettingsModal'];
     for (const id of ids) {
       const el = document.getElementById(id);
       if (el && !el.hidden) {
@@ -1500,6 +1500,8 @@
         const act = btn.dataset.quick;
         if (act === 'receipt') {
           switchTab('receipt');
+        } else if (act === 'flyer-sale') {
+          openFlyerModal();
         } else if (act === 'add-event') {
           sendToFrame('paircal', { type: 'hub:paircal-action', action: 'add-event' }, true);
         } else if (act === 'shift-mode') {
@@ -1519,6 +1521,373 @@
         }
       });
     });
+  }
+
+  // =========================================================
+  // 🏷️ Geminiコードブロック → タップ選択式スーパー特売登録（API料金0円）
+  // =========================================================
+  let flyerState = {
+    storeName: 'ハローズ',
+    items: [] // { id, date, endDate, name, priceNote, selected }
+  };
+
+  function inferFlyerYear(m) {
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth() + 1;
+    if (curM === 12 && m <= 2) return curY + 1;
+    if (curM === 1 && m === 12) return curY - 1;
+    return curY;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function parseSingleDateToken(raw) {
+    const s = String(raw || '').trim();
+    const mFull = s.match(/(\d{4})[\/\-\.年](\d{1,2})[\/\-\.月](\d{1,2})/);
+    if (mFull) {
+      return `${mFull[1]}-${pad2(Number(mFull[2]))}-${pad2(Number(mFull[3]))}`;
+    }
+    const mShort = s.match(/(\d{1,2})[\/月](\d{1,2})/);
+    if (mShort) {
+      const mm = Number(mShort[1]);
+      const dd = Number(mShort[2]);
+      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+        return `${inferFlyerYear(mm)}-${pad2(mm)}-${pad2(dd)}`;
+      }
+    }
+    return '';
+  }
+
+  function parseFlyerCodeBlock(rawText) {
+    const cleanedText = String(rawText || '')
+      .replace(/^```[a-zA-Z]*\s*/gm, '')
+      .replace(/^```\s*$/gm, '')
+      .trim();
+    const lines = cleanedText.split(/\r?\n/);
+
+    let storeName = 'ハローズ';
+    let currentDate = todayYmd();
+    let currentEndDate = '';
+    const items = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+
+      // 1. スーパー名ヘッダー: # [特売チラシ] ハローズ / 🛒 ハローズ チラシ...
+      const mHeader = line.match(/^#+\s*(?:\[[^\]]*\]|【[^】]*】)?\s*(.+)$/);
+      if (mHeader) {
+        const cand = mHeader[1]
+          .replace(/^(?:🛒|🏷️|🏪)\s*/, '')
+          .replace(/(?:特売)?(?:チラシ|セール|候補|読み取り結果).*$/i, '')
+          .trim();
+        if (cand && cand.length <= 20) storeName = cand;
+        continue;
+      }
+      if (/^(?:🛒|🏷️)\s*\S+/.test(line) && !/^[-・*•\d]/.test(line) && !parseSingleDateToken(line)) {
+        const cand = line
+          .replace(/^(?:🛒|🏷️)\s*/, '')
+          .replace(/(?:の)?(?:特売)?(?:チラシ|セール|候補|読み取り結果).*$/i, '')
+          .trim();
+        if (cand && cand.length <= 20) storeName = cand;
+        continue;
+      }
+
+      // 2. 日付ヘッダー: [2026-12-26] / [2026-12-26〜2026-12-28] / 【12/26(土)】
+      const isDateBracket = /^[\[\【]/.test(line) && /[\]\】]$/.test(line);
+      if (isDateBracket || (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}/.test(line) && !line.includes('|'))) {
+        const inner = line.replace(/^[\[\【\s]+|[\]\】\s]+$/g, '');
+        const rangeParts = inner.split(/[〜~～]|\s+[-ー－]\s+/);
+        if (rangeParts.length >= 2 && parseSingleDateToken(rangeParts[0]) && parseSingleDateToken(rangeParts[1])) {
+          currentDate = parseSingleDateToken(rangeParts[0]);
+          currentEndDate = parseSingleDateToken(rangeParts[1]);
+          continue;
+        }
+        const single = parseSingleDateToken(inner);
+        if (single) {
+          currentDate = single;
+          currentEndDate = '';
+          continue;
+        }
+      }
+
+      // 3. 品目行: - 卵 1パック | 100円 / 1. 卵 100円 / ・卵 100円
+      const mItem = line.match(/^(?:[-・*•]|\d+[.)．、])\s*(.+)$/);
+      if (mItem) {
+        let body = mItem[1].trim();
+        if (!body) continue;
+        let name = body;
+        let priceNote = '';
+        if (body.includes('|') || body.includes('｜')) {
+          const parts = body.split(/[|｜]/);
+          name = String(parts[0] || '').trim();
+          priceNote = parts.slice(1).join(' / ').trim();
+        }
+        if (storeName) {
+          const escStore = storeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          name = name.replace(new RegExp(`^(?:【${escStore}】|${escStore})[\\s　・:：\\-]*`, 'i'), '').trim() || name;
+        }
+        items.push({
+          id: 'fl_' + i + '_' + Math.random().toString(36).slice(2, 6),
+          date: currentDate,
+          endDate: currentEndDate,
+          name,
+          priceNote,
+          selected: false
+        });
+      }
+    }
+
+    return { storeName: storeName || 'ハローズ', items };
+  }
+
+  function formatFlyerDateLabel(ymd, endYmd) {
+    const fmt = (s) => {
+      const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return s;
+      const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const w = ['日', '月', '火', '水', '木', '金', '土'][dt.getDay()];
+      return `${Number(m[2])}/${Number(m[3])}(${w})`;
+    };
+    return endYmd && endYmd > ymd ? `${fmt(ymd)} 〜 ${fmt(endYmd)}` : fmt(ymd);
+  }
+
+  async function populateFlyerStoreSelect(detectedName) {
+    const sel = document.getElementById('hubFlyerStoreSelect');
+    if (!sel) return;
+    const pStore = await loadPaircalStore();
+    const cats = (pStore && Array.isArray(pStore.categories)) ? pStore.categories : [];
+    const superCats = cats.filter((c) => c && c.isSupermarket);
+    if (!superCats.some((c) => c.id === 'cat_super_halows')) {
+      superCats.unshift({
+        id: 'cat_super_halows',
+        label: 'ハローズ特売',
+        shortLabel: 'ハローズ',
+        icon: '🛒',
+        supermarketName: 'ハローズ'
+      });
+    }
+
+    const normDet = String(detectedName || '').trim().toLowerCase();
+    let matchedId = '';
+    const options = superCats.map((c) => {
+      const sName = c.supermarketName || c.shortLabel || c.label;
+      if (!matchedId && normDet && (String(sName).toLowerCase().includes(normDet) || normDet.includes(String(sName).toLowerCase()))) {
+        matchedId = c.id;
+      }
+      return `<option value="${escapeHtml(c.id)}">${escapeHtml((c.icon || '🛒') + ' ' + (c.label || sName))}</option>`;
+    });
+
+    if (!matchedId && detectedName && detectedName !== 'ハローズ') {
+      const newVal = '__new__:' + detectedName;
+      options.unshift(`<option value="${escapeHtml(newVal)}">＋ 🛒 ${escapeHtml(detectedName)}特売（自動作成）</option>`);
+      matchedId = newVal;
+    }
+
+    sel.innerHTML = options.join('');
+    sel.value = matchedId || superCats[0].id;
+  }
+
+  function renderFlyerSelectList() {
+    const listEl = document.getElementById('hubFlyerItemList');
+    const cntEl = document.getElementById('hubFlyerSelectedCount');
+    const commitBtn = document.getElementById('hubFlyerCommitBtn');
+    if (!listEl) return;
+
+    const selectedCount = flyerState.items.filter((it) => it.selected).length;
+    if (cntEl) cntEl.textContent = `${selectedCount}件選択中`;
+    if (commitBtn) {
+      commitBtn.disabled = selectedCount === 0;
+      commitBtn.textContent = selectedCount > 0
+        ? `✅ 選んだ ${selectedCount} 件をカレンダーへ登録`
+        : '✅ 登録したい特売をタップして選んでください';
+    }
+
+    const groups = new Map();
+    flyerState.items.forEach((it) => {
+      const gk = `${it.date}|${it.endDate || ''}`;
+      if (!groups.has(gk)) groups.set(gk, { date: it.date, endDate: it.endDate, items: [] });
+      groups.get(gk).items.push(it);
+    });
+
+    listEl.innerHTML = Array.from(groups.values()).map((grp) => `
+      <div class="flyer-date-group">
+        <div class="flyer-date-head">📅 ${escapeHtml(formatFlyerDateLabel(grp.date, grp.endDate))}</div>
+        ${grp.items.map((it) => `
+          <button type="button" class="flyer-pick-card ${it.selected ? 'selected' : ''}" data-flyer-id="${escapeHtml(it.id)}">
+            <span class="flyer-pick-chk">${it.selected ? '✓' : ''}</span>
+            <div class="flyer-pick-body">
+              <div class="flyer-pick-name">${escapeHtml(it.name)}</div>
+              ${it.priceNote ? `<div class="flyer-pick-price">${escapeHtml(it.priceNote)}</div>` : ''}
+            </div>
+          </button>
+        `).join('')}
+      </div>
+    `).join('');
+  }
+
+  function openFlyerModal() {
+    const modal = document.getElementById('hubFlyerModal');
+    if (!modal) return;
+    flyerState = { storeName: 'ハローズ', items: [] };
+    document.getElementById('hubFlyerPasteStep').hidden = false;
+    document.getElementById('hubFlyerSelectStep').hidden = true;
+    document.getElementById('hubFlyerTextarea').value = '';
+    modal.hidden = false;
+  }
+
+  async function processFlyerText(rawText) {
+    const parsed = parseFlyerCodeBlock(rawText);
+    if (!parsed.items || parsed.items.length === 0) {
+      showToast('⚠️ 特売品目が見つかりませんでした（Geminiのコードブロックをそのまま貼ってください）');
+      return;
+    }
+    flyerState = parsed;
+    await populateFlyerStoreSelect(parsed.storeName);
+    document.getElementById('hubFlyerPasteStep').hidden = true;
+    document.getElementById('hubFlyerSelectStep').hidden = false;
+    renderFlyerSelectList();
+    showToast(`🏷️ ${parsed.items.length}件の特売候補を展開しました！欲しい品をタップしてください`);
+  }
+
+  async function commitSelectedFlyerItems() {
+    const picked = flyerState.items.filter((it) => it.selected);
+    if (picked.length === 0) return;
+
+    const selVal = document.getElementById('hubFlyerStoreSelect').value || 'cat_super_halows';
+    const groupByDate = document.getElementById('hubFlyerGroupByDateChk').checked;
+    const alsoShopping = document.getElementById('hubFlyerAlsoShoppingChk').checked;
+
+    const cfg = loadHubConfig();
+    const myPid = getActivePartnerId(cfg);
+    const pStore = await ensurePaircalStore();
+    if (!Array.isArray(pStore.categories) || pStore.categories.length === 0) {
+      pStore.categories = [
+        { id: 'shared', label: '二人予定', shortLabel: '二人予定', icon: '💕', accentColor: '#FF8FAB', bgColor: '#FFE5EC', textColor: '#9E2A47', borderColor: '#FFC2D1', order: 1 },
+        { id: 'partnerA', label: 'ゆうと予定', shortLabel: 'ゆうと予定', icon: '🐻', accentColor: '#56CFE1', bgColor: '#E2F9FC', textColor: '#136370', borderColor: '#A9E9F2', order: 2 },
+        { id: 'partnerB', label: 'さや予定', shortLabel: 'さや予定', icon: '🐰', accentColor: '#B388EB', bgColor: '#F3EAFF', textColor: '#59318F', borderColor: '#DEC9FC', order: 3 }
+      ];
+    }
+
+    let targetCat = null;
+    if (selVal.startsWith('__new__:')) {
+      const newStoreName = selVal.slice('__new__:'.length).trim() || 'スーパー';
+      targetCat = {
+        id: 'cat_super_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        label: newStoreName + '特売',
+        shortLabel: newStoreName.slice(0, 6),
+        icon: '🛒',
+        accentColor: '#F97316',
+        bgColor: '#FFF7ED',
+        textColor: '#9A3412',
+        borderColor: '#FDBA74',
+        order: pStore.categories.length + 1,
+        isSupermarket: true,
+        supermarketName: newStoreName,
+        supermarketAliases: []
+      };
+      pStore.categories.push(targetCat);
+      pStore.categoriesUpdatedAt = new Date().toISOString();
+    } else {
+      targetCat = pStore.categories.find((c) => c && c.id === selVal);
+      if (!targetCat) {
+        targetCat = {
+          id: 'cat_super_halows',
+          label: 'ハローズ特売',
+          shortLabel: 'ハローズ',
+          icon: '🛒',
+          accentColor: '#F97316',
+          bgColor: '#FFF7ED',
+          textColor: '#9A3412',
+          borderColor: '#FDBA74',
+          order: pStore.categories.length + 1,
+          isSupermarket: true,
+          supermarketName: 'ハローズ',
+          supermarketAliases: ['はろーず', 'HALOWS', 'ハローズ特売']
+        };
+        pStore.categories.push(targetCat);
+        pStore.categoriesUpdatedAt = new Date().toISOString();
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    let createdCount = 0;
+
+    if (groupByDate) {
+      const byDay = new Map();
+      picked.forEach((it) => {
+        const k = `${it.date}|${it.endDate || ''}`;
+        if (!byDay.has(k)) byDay.set(k, { date: it.date, endDate: it.endDate, items: [] });
+        byDay.get(k).items.push(it);
+      });
+      byDay.forEach((grp) => {
+        const titleParts = grp.items.map((x) => {
+          const shortPrice = x.priceNote ? x.priceNote.replace(/[（(][^）)]*[）)]/g, '').trim() : '';
+          return shortPrice && shortPrice.length <= 10 ? `${x.name}(${shortPrice})` : x.name;
+        });
+        const title = titleParts.join('・');
+        const memo = grp.items.map((x) => `・${x.name}${x.priceNote ? '：' + x.priceNote : ''}`).join('\n');
+        const evId = 'flyer_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        pStore.events[evId] = {
+          id: evId,
+          date: grp.date,
+          ...(grp.endDate && grp.endDate > grp.date ? { endDate: grp.endDate } : {}),
+          title,
+          categoryId: targetCat.id,
+          color: targetCat.accentColor || '#F97316',
+          isAllDay: true,
+          memo,
+          isTask: false,
+          isShoppingItem: false,
+          notifyTarget: 'both',
+          googleCalSynced: false,
+          createdBy: myPid,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        createdCount++;
+      });
+    } else {
+      picked.forEach((it) => {
+        const shortPrice = it.priceNote ? it.priceNote.replace(/[（(][^）)]*[）)]/g, '').trim() : '';
+        const title = shortPrice && shortPrice.length <= 12 ? `${it.name} ${shortPrice}` : it.name;
+        const evId = 'flyer_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        pStore.events[evId] = {
+          id: evId,
+          date: it.date,
+          ...(it.endDate && it.endDate > it.date ? { endDate: it.endDate } : {}),
+          title,
+          categoryId: targetCat.id,
+          color: targetCat.accentColor || '#F97316',
+          isAllDay: true,
+          memo: it.priceNote || '',
+          isTask: false,
+          isShoppingItem: false,
+          notifyTarget: 'both',
+          googleCalSynced: false,
+          createdBy: myPid,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        createdCount++;
+      });
+    }
+
+    await savePaircalStore(pStore);
+
+    if (alsoShopping) {
+      for (const it of picked) {
+        await handleHomeAddShopping(it.name, { silent: true, silentDup: true });
+      }
+    }
+
+    document.getElementById('hubFlyerModal').hidden = true;
+    await refreshCalendarCard();
+    reloadFrame('paircal');
+    showToast(`✅ 「${targetCat.label}」へ ${createdCount} 件登録しました！${alsoShopping ? '（買い物リストにも追加）' : ''}`);
   }
 
   function init() {
@@ -1566,10 +1935,79 @@
 
     const dashAddEventBtn = document.getElementById('dashAddEventBtn');
     if (dashAddEventBtn) dashAddEventBtn.addEventListener('click', () => sendToFrame('paircal', { type: 'hub:paircal-action', action: 'add-event' }, true));
+    const dashOpenFlyerBtn = document.getElementById('dashOpenFlyerBtn');
+    if (dashOpenFlyerBtn) dashOpenFlyerBtn.addEventListener('click', openFlyerModal);
     const dashOpenShiftBtn = document.getElementById('dashOpenShiftBtn');
     if (dashOpenShiftBtn) dashOpenShiftBtn.addEventListener('click', () => sendToFrame('paircal', { type: 'hub:paircal-action', action: 'open-shift' }, true));
     const dashOpenCalBtn = document.getElementById('dashOpenCalBtn');
     if (dashOpenCalBtn) dashOpenCalBtn.addEventListener('click', () => switchTab('paircal'));
+
+    // 🏷️ チラシ特売モーダル操作
+    const flyerModal = document.getElementById('hubFlyerModal');
+    const closeFlyerBtn = document.getElementById('hubCloseFlyerBtn');
+    if (closeFlyerBtn) closeFlyerBtn.addEventListener('click', () => { flyerModal.hidden = true; });
+    if (flyerModal) flyerModal.addEventListener('click', (e) => { if (e.target === flyerModal) flyerModal.hidden = true; });
+
+    const flyerClipboardBtn = document.getElementById('hubFlyerPasteClipboardBtn');
+    if (flyerClipboardBtn) {
+      flyerClipboardBtn.addEventListener('click', async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (!text || !text.trim()) {
+            showToast('クリップボードが空です。下の欄へ直接貼り付けてください');
+            return;
+          }
+          document.getElementById('hubFlyerTextarea').value = text;
+          await processFlyerText(text);
+        } catch (err) {
+          showToast('自動貼り付けが許可されていないため、下の枠に長押し貼り付けしてください');
+          const ta = document.getElementById('hubFlyerTextarea');
+          if (ta) ta.focus();
+        }
+      });
+    }
+    const flyerParseBtn = document.getElementById('hubFlyerParseBtn');
+    if (flyerParseBtn) {
+      flyerParseBtn.addEventListener('click', () => {
+        processFlyerText(document.getElementById('hubFlyerTextarea').value);
+      });
+    }
+    const flyerItemList = document.getElementById('hubFlyerItemList');
+    if (flyerItemList) {
+      flyerItemList.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-flyer-id]');
+        if (!card) return;
+        const id = card.dataset.flyerId;
+        const target = flyerState.items.find((it) => it.id === id);
+        if (target) {
+          target.selected = !target.selected;
+          renderFlyerSelectList();
+        }
+      });
+    }
+    const flyerSelectAllBtn = document.getElementById('hubFlyerSelectAllBtn');
+    if (flyerSelectAllBtn) {
+      flyerSelectAllBtn.addEventListener('click', () => {
+        flyerState.items.forEach((it) => { it.selected = true; });
+        renderFlyerSelectList();
+      });
+    }
+    const flyerClearAllBtn = document.getElementById('hubFlyerClearAllBtn');
+    if (flyerClearAllBtn) {
+      flyerClearAllBtn.addEventListener('click', () => {
+        flyerState.items.forEach((it) => { it.selected = false; });
+        renderFlyerSelectList();
+      });
+    }
+    const flyerRepasteBtn = document.getElementById('hubFlyerRepasteBtn');
+    if (flyerRepasteBtn) {
+      flyerRepasteBtn.addEventListener('click', () => {
+        document.getElementById('hubFlyerPasteStep').hidden = false;
+        document.getElementById('hubFlyerSelectStep').hidden = true;
+      });
+    }
+    const flyerCommitBtn = document.getElementById('hubFlyerCommitBtn');
+    if (flyerCommitBtn) flyerCommitBtn.addEventListener('click', commitSelectedFlyerItems);
 
     const dashShoppingCard = document.getElementById('dashShoppingCard');
     if (dashShoppingCard) dashShoppingCard.addEventListener('click', () => switchHomeSubTab('shopping'));

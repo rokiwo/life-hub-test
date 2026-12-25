@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <title>ふたりライフ（統合テスト版）</title>
-  <link rel="stylesheet" href="./styles.css?v=7.5.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.6.0" />
 </head>
 <body>
   <!-- アプリ起動時スプラッシュ（写真＋コメント＋今日の予定・シフト表示） -->
@@ -47,7 +47,7 @@
               <div id="homeUserName" class="home-username">ゆうと 👋</div>
             </div>
             <div class="home-header-actions">
-              <span class="ver-pill" title="テスト環境">v7.5.0</span>
+              <span class="ver-pill" title="テスト環境">v7.6.0</span>
               <button id="hubManualBtn" class="icon-circle-btn" type="button" title="使い方・説明書" aria-label="使い方・説明書">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               </button>
@@ -104,7 +104,8 @@
             <div id="dashTodayTasksPreview" class="dash-today-tasks" hidden></div>
             <div class="dash-mini-actions">
               <button id="dashAddEventBtn" class="dash-mini-btn dash-mini-primary" type="button">＋ 予定追加</button>
-              <button id="dashOpenShiftBtn" class="dash-mini-btn" type="button">🗓️ シフト入力</button>
+              <button id="dashOpenFlyerBtn" class="dash-mini-btn dash-mini-sale" type="button">🏷️ チラシ特売</button>
+              <button id="dashOpenShiftBtn" class="dash-mini-btn" type="button">🗓️ シフト</button>
               <button id="dashOpenCalBtn" class="dash-mini-btn" type="button">カレンダー ›</button>
             </div>
           </div>
@@ -162,7 +163,7 @@
           </div>
 
           <div class="home-footer-note">
-            <span>🧪 テスト統合環境 v7.5.0（本番データは完全保護）</span>
+            <span>🧪 テスト統合環境 v7.6.0（本番データは完全保護）</span>
           </div>
         </div>
 
@@ -223,10 +224,10 @@
     </section>
 
     <!-- 4つの機能ビュー（iframe・二重バーなし・セーフエリア対応） -->
-    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.5.0" title="ペアカレ"></iframe>
-    <iframe id="frame-receipt" class="app-frame" data-src="./apps/receipt/index.html?v=7.5.0" title="レシート読取"></iframe>
-    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.5.0" title="家計簿"></iframe>
-    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.5.0" title="レシピ・冷蔵庫"></iframe>
+    <iframe id="frame-paircal" class="app-frame" data-src="./apps/paircal/index.html?v=7.6.0" title="ペアカレ"></iframe>
+    <iframe id="frame-receipt" class="app-frame" data-src="./apps/receipt/index.html?v=7.6.0" title="レシート読取"></iframe>
+    <iframe id="frame-kakeibo" class="app-frame" data-src="./apps/kakeibo/index.html?v=7.6.0" title="家計簿"></iframe>
+    <iframe id="frame-recipe" class="app-frame" data-src="./apps/recipe/index.html?v=7.6.0" title="レシピ・冷蔵庫"></iframe>
   </main>
 
   <!-- 統一1段ボトムナビ（線画SVG統一 ＋ 中央コンテキスト連動FAB・長押しクイックメニュー） -->
@@ -276,6 +277,7 @@
       </div>
       <div class="hub-quick-grid">
         <button type="button" class="hub-quick-tile" data-quick="receipt"><span>📷</span><strong>レシート読取</strong></button>
+        <button type="button" class="hub-quick-tile" data-quick="flyer-sale"><span>🏷️</span><strong>チラシ特売</strong></button>
         <button type="button" class="hub-quick-tile" data-quick="add-event"><span>📅</span><strong>予定を追加</strong></button>
         <button type="button" class="hub-quick-tile" data-quick="shift-mode"><span>🗓️</span><strong>シフト入力</strong></button>
         <button type="button" class="hub-quick-tile" data-quick="kakei-input"><span>💰</span><strong>支出を記帳</strong></button>
@@ -287,11 +289,69 @@
     </div>
   </div>
 
+  <!-- 🏷️ チラシ特売タップ選択登録モーダル（Geminiコードブロック貼り付け・API料金0円） -->
+  <div id="hubFlyerModal" class="hub-modal-bg" hidden>
+    <div class="hub-modal hub-modal-tall" role="dialog" aria-modal="true" aria-label="チラシ特売をタップ選択して登録">
+      <div class="hub-modal-head">
+        <h2>🏷️ チラシ特売をタップ選択（API 0円）</h2>
+        <button id="hubCloseFlyerBtn" class="hub-close" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <p class="hub-modal-note" style="background:#FFF7ED;border-color:#FED7AA;color:#9A3412;">
+        Geminiが出した <strong># [特売チラシ]</strong> のコードブロックを貼り付けて、<strong>欲しい特売だけポンポンタップ✅</strong>してスーパー特売カレンダーへ登録できます。
+      </p>
+
+      <!-- Step 1: 貼り付けエリア -->
+      <div id="hubFlyerPasteStep" class="flyer-step">
+        <button id="hubFlyerPasteClipboardBtn" class="hub-save-btn flyer-paste-btn" type="button">
+          📋 クリップボードから貼り付けて読み込む
+        </button>
+        <textarea id="hubFlyerTextarea" class="flyer-textarea" rows="5" placeholder="ここにGeminiのコードブロックを貼り付け&#10;例:&#10;# [特売チラシ] ハローズ&#10;[2026-12-26]&#10;- 卵 1パック | 100円&#10;- 豚こま肉 100g | 98円"></textarea>
+        <button id="hubFlyerParseBtn" class="hub-soft-btn" type="button" style="width:100%;">
+          🔍 貼り付けた内容から候補を展開する
+        </button>
+      </div>
+
+      <!-- Step 2: タップ選択リスト -->
+      <div id="hubFlyerSelectStep" class="flyer-step" hidden>
+        <div class="flyer-store-bar">
+          <label for="hubFlyerStoreSelect" class="flyer-store-lbl">🛒 登録先スーパー</label>
+          <select id="hubFlyerStoreSelect" class="flyer-store-sel"></select>
+        </div>
+
+        <div class="flyer-toolbar">
+          <span id="hubFlyerSelectedCount" class="flyer-count-pill">0件選択中</span>
+          <div class="flyer-toolbar-btns">
+            <button id="hubFlyerSelectAllBtn" class="hub-soft-btn flyer-mini-btn" type="button">全選択</button>
+            <button id="hubFlyerClearAllBtn" class="hub-soft-btn flyer-mini-btn" type="button">全解除</button>
+            <button id="hubFlyerRepasteBtn" class="hub-soft-btn flyer-mini-btn" type="button">貼り直す</button>
+          </div>
+        </div>
+
+        <div id="hubFlyerItemList" class="flyer-item-list"></div>
+
+        <div class="flyer-options">
+          <label class="flyer-opt-check">
+            <input id="hubFlyerGroupByDateChk" type="checkbox" checked />
+            <span>同じ日の特売は1件にまとめる（見やすく登録）</span>
+          </label>
+          <label class="flyer-opt-check">
+            <input id="hubFlyerAlsoShoppingChk" type="checkbox" />
+            <span>選んだ特売品を共有買い物リストにも追加する</span>
+          </label>
+        </div>
+
+        <button id="hubFlyerCommitBtn" class="hub-save-btn flyer-commit-btn" type="button" disabled>
+          ✅ 選んだ特売をカレンダーへ登録
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 統合設定モーダル（全機能の設定をここから一括管理・長文はアコーディオン） -->
   <div id="hubSettingsModal" class="hub-modal-bg" hidden>
     <div class="hub-modal hub-modal-tall" role="dialog" aria-modal="true" aria-label="統合設定">
       <div class="hub-modal-head">
-        <h2>⚙️ 統合設定（v7.5.0）</h2>
+        <h2>⚙️ 統合設定（v7.6.0）</h2>
         <button id="hubCloseModalBtn" class="hub-close" type="button" aria-label="閉じる">✕</button>
       </div>
 
@@ -510,7 +570,7 @@
         <h2>📖 ふたりライフ 使い方・説明書</h2>
         <button id="hubCloseManualBtn" class="hub-close" type="button" aria-label="閉じる">✕</button>
       </div>
-      <p class="hub-manual-lead">知りたい項目をタップして開けます（v7.5.0）</p>
+      <p class="hub-manual-lead">知りたい項目をタップして開けます（v7.6.0）</p>
 
       <details class="hub-acc" open>
         <summary>1. 基本操作と下部ナビ（1段統一）</summary>
@@ -601,6 +661,6 @@
   </div>
 
   <div id="hubToast" class="hub-toast" hidden></div>
-  <script src="./app.js?v=7.5.0"></script>
+  <script src="./app.js?v=7.6.0"></script>
 </body>
 </html>
